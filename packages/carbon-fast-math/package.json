@@ -1,0 +1,17 @@
+{
+  "name": "carbon-fast-math",
+  "version": "0.1.0",
+  "description": "Drop-in three.js math classes (Vector3, Matrix4, Quaternion, Box3, Frustum, Color) implemented in Rust. Backed by host-injected globals when running under carbon-mini; falls back to a JS shim everywhere else.",
+  "type": "module",
+  "main": "./src/index.js",
+  "types": "./src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/index.js"
+    }
+  },
+  "files": [
+    "src"
+  ]
+}

@@ -1,0 +1,37 @@
+[package]
+name        = "sysinfo"
+version     = "0.1.0"
+edition     = "2021"
+rust-version = "1.75"
+description = "Carbon SDK example: host facts, CPU samples, and process watcher."
+license     = "MIT"
+publish     = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+carbon-plugin = { version = "0.1", features = ["derive", "events", "tracing", "persist", "async"] }
+serde         = { version = "1",   features = ["derive"] }
+thiserror     = "1"
+tracing       = "0.1"
+tokio         = { version = "1", features = ["sync", "time", "macros", "rt"] }
+
+# Real implementations would pull in:
+# sysinfo = "0.30"   - cross-platform process / cpu info
+# reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+#
+# We don't here, to keep the example self-contained: the platform-specific
+# samplers in src/sampler.rs return synthetic data on Windows and read
+# /proc directly on Linux.
+
+[dev-dependencies]
+carbon-plugin-test = "0.1"
+tokio              = { version = "1", features = ["macros", "rt-multi-thread", "test-util"] }
+pretty_assertions  = "1"
+
+[profile.release]
+lto              = "fat"
+codegen-units    = 1
+strip            = "symbols"
+panic            = "abort"

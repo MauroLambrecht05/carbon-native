@@ -1,0 +1,43 @@
+[package]
+name = "carbon-runtime"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "carbon-native runtime: tao + wry + rquickjs + hot reload, single binary"
+
+[[bin]]
+name = "carbon-runtime"
+path = "src/main.rs"
+
+[dependencies]
+# Shared core: config parser, IPC envelope, rquickjs Shell + capability host imports.
+# Pulls in rquickjs, serde, serde_json, toml, globset, anyhow, tracing transitively.
+carbon-core = { path = "../core" }
+
+# Window + system webview (same primitives Tauri uses; production-grade)
+wry = { version = "0.46", default-features = true }
+tao = "0.30"
+
+# Async runtime — minimal feature set
+tokio = { version = "1", default-features = false, features = ["rt", "macros", "fs", "time", "sync", "io-util"] }
+
+# File watcher for shell hot-reload — kept per-runtime because the channel
+# transport into the main loop differs by backend (webview2 uses tao::EventLoopProxy).
+notify = "8"
+notify-debouncer-mini = "0.7"
+
+# IPC payloads (handler side) + tracing init.
+serde_json = "1"
+anyhow = "1"
+thiserror = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter"] }
+
+[profile.release]
+# Same profile that gave us 0.77 MB on voltframe-qjs and 27.81 MB on voltframe-poc.
+# carbon-runtime should land in the 5–8 MB range (rquickjs + wry + tao + glue).
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+strip = "symbols"
+panic = "abort"

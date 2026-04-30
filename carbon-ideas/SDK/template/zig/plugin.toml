@@ -1,0 +1,39 @@
+# Plugin manifest — read by the Carbon host at load time.
+# Schema reference: ../../../docs/10-manifest-schema.md
+# Placeholders ({{...}}) are filled in by `carbon plugin create`.
+
+[plugin]
+name          = "{{plugin_name}}"
+version       = "0.1.0"
+description   = "{{plugin_description}}"
+author        = "{{author}}"
+license       = "MIT"
+homepage      = "{{repository}}"
+
+[runtime]
+entry               = "carbon_plugin_entry"
+abi_version         = 1
+requires_host_abi   = 1
+hot_reload          = true
+worker_threads      = "auto"
+command_queue_depth = 64
+crash_quarantine    = 3
+
+# Permissions — declare what you need; the app's carbon.config.ts grants.
+[permissions]
+required = []
+optional = []
+
+[commands]
+ping = { description = "Health check"        , kind = "sync" }
+echo = { description = "Echo a payload back" , kind = "sync" }
+
+[events]
+ready = { description = "Fired once after init() completes", replay = "last" }
+
+[handles]
+max_live = 256
+warn_at  = 192
+
+[config.schema]
+greeting = { type = "string", default = "hello", description = "Word used by echo" }

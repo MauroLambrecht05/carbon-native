@@ -1,0 +1,17 @@
+[app]
+name = "notes"
+version = "0.1.0"
+display_name = "Carbon Notes"
+dev_url = "http://localhost:5176/"
+
+[app.window]
+title = "Carbon Notes"
+width = 1100
+height = 720
+resizable = true
+decorations = true
+
+[app.capabilities]
+"fs.write" = ["${USERPROFILE}/.notes-bench/**"]
+"fs.read"  = ["${USERPROFILE}/.notes-bench/**"]
+"system.notify" = true

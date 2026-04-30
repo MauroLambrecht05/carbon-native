@@ -1,0 +1,40 @@
+[package]
+name = "carbon-term"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "carbon-term: terminal/CLI runtime — Solid universal renderer + Taffy + crossterm, Ink-API compatible"
+
+[[bin]]
+name = "carbon-term"
+path = "src/main.rs"
+
+[dependencies]
+# Terminal control: raw mode, key events, cursor positioning, ANSI everything.
+# Cross-platform (Win10+, *nix). 0.28 is the current LTS line.
+crossterm = { version = "0.28", features = ["events", "windows"] }
+# Same Taffy version as mini for shared layout semantics. We feed it
+# character-grid units rather than pixels, but the engine doesn't care.
+taffy = { version = "0.7", default-features = false, features = ["std", "flexbox", "taffy_tree"] }
+# rquickjs: same setup as mini. We re-use the bytecode-load path verbatim.
+rquickjs = { version = "0.9", default-features = false, features = ["loader", "classes", "macro"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+anyhow = { version = "1", default-features = false, features = ["std"] }
+# lz4-flex: same compress/decompress pipeline as mini. Bundle format on disk
+# is identical (.qbc.zst — 4-byte LE prefix + lz4 block).
+lz4_flex = { version = "0.11", default-features = false, features = ["safe-decode", "safe-encode", "std"] }
+# Grapheme-cluster splitting for text wrap modes. Cheap, pure-Rust.
+unicode-segmentation = "1"
+# Display width of terminal characters (CJK-aware). Without this, our
+# layout estimates would be off for any non-ASCII text.
+unicode-width = "0.1"
+
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+strip = "symbols"
+panic = "abort"
+debug = false
+incremental = false

@@ -1,0 +1,23 @@
+# =============================================================================
+# nova.toml — engine config for the my-plugin Go plugin.
+#
+# Go's `go.mod` is intentionally minimal and has no extension mechanism for
+# arbitrary metadata, so engine config lives in this sidecar file. Read by
+# `nova plugin scan` at host-build time.
+#
+# The plugin id is NOT typed here — it's derived from `go.mod`'s module
+# path's last segment by the codegen step.
+# =============================================================================
+
+engine_version = "^0.1"
+abi            = 1
+
+platforms = ["linux", "macos", "windows"]
+
+[permissions]
+default = "permissions/default.toml"
+sets    = ["permissions/default.toml", "permissions/allow-all.toml"]
+
+[assets]
+themes = "assets/themes"
+icons  = "assets/icons"

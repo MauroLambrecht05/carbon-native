@@ -1,0 +1,26 @@
+﻿# carbon-mini in-process HMR -- bench results (n=5)
+
+Initial build (cold): 689 ms
+
+| iter | build (ms) | reload (ms) | total wall (ms) |
+| ---- | ---------- | ----------- | --------------- |
+| 1    | 711        | 1.1         | 942             |
+| 2    | 650        | 1         | 900             |
+| 3    | 689        | 1.2         | 902             |
+| 4    | 695        | 1.3         | 903             |
+| 5    | 937        | 1.2         | 1212             |
+
+- avg build:  736.4 ms (CLI rebuild via bun + babel)
+- avg reload: 1.16 ms (file watcher poll + in-process JS eval + scene rebuild)
+- avg total wall (save -> window updated): 971.8 ms
+
+The reload column is what the rquickjs JS_EvalFunction +
+__cm_hmr_reset + scene rebuild costs. The total includes the
+build pipeline (the dominant component) plus 100-300 ms of
+bundle-file-watcher polling + debounce.
+
+In v1 (kill+respawn), the equivalent total is build + cold-start +
+first-paint -- roughly 846 ms (mini cold-start ~ 105 ms p50). Same
+wall-clock ballpark for the *first* paint, but v1 loses all signal
+state every iteration while v2 preserves it.
+

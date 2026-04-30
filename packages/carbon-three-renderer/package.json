@@ -1,0 +1,26 @@
+{
+  "name": "carbon-three-renderer",
+  "version": "0.1.0",
+  "description": "Custom three.js renderer that emits a stream of DrawCommands consumable by Carbon's GPU canvas surface.",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./mock-executor": "./src/mock-executor.ts",
+    "./types": "./src/types.ts"
+  },
+  "files": ["src", "INTEGRATION.md", "README.md"],
+  "scripts": {
+    "test": "bun test",
+    "bench": "bun run ../../scripts/bench-phase2.ts"
+  },
+  "peerDependencies": {
+    "three": ">=0.140.0"
+  },
+  "devDependencies": {
+    "three": "^0.160.0",
+    "@types/three": "^0.160.0",
+    "typescript": "^5.6.0"
+  }
+}

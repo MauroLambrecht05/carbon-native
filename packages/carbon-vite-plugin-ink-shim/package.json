@@ -1,0 +1,15 @@
+{
+  "name": "carbon-vite-plugin-ink-shim",
+  "version": "0.1.0",
+  "description": "Vite plugin: rewrite `import ... from 'ink'` to `carbon-term-runtime` so existing Ink apps run on carbon-term unchanged.",
+  "type": "module",
+  "main": "./src/index.js",
+  "types": "./src/index.d.ts",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "files": ["src"],
+  "peerDependencies": {
+    "vite": "^5.0.0"
+  }
+}

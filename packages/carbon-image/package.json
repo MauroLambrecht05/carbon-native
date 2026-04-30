@@ -1,0 +1,21 @@
+{
+  "name": "carbon-image",
+  "version": "0.1.0",
+  "description": "Native image loader exposed to QuickJS by carbon-mini. CarbonImage class + __carbon_image_load_path/load_bytes/decode_sync globals.",
+  "type": "module",
+  "main": "./src/index.js",
+  "types": "./src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/index.js"
+    },
+    "./mini-intrinsic": {
+      "types": "./src/image.d.ts",
+      "default": "./src/image.js"
+    }
+  },
+  "files": [
+    "src"
+  ]
+}

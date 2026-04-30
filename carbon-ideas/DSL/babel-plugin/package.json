@@ -1,0 +1,33 @@
+{
+  "name": "@carbon/dsl-babel",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Babel plugin implementing the Carbon DSL overlay (native fn, native signal, draw, on, @needs, using, worker fn, asset).",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p .",
+    "dev": "tsc -p . --watch",
+    "test": "node --test --experimental-strip-types __tests__/index.test.ts __tests__/preprocessor.test.ts __tests__/permissions.test.ts __tests__/msgpack.test.ts"
+  },
+  "peerDependencies": {
+    "@babel/core": "^7.24.0"
+  },
+  "dependencies": {
+    "@babel/helper-plugin-utils": "^7.24.0",
+    "@carbon/dsl-runtime": "workspace:*",
+    "smol-toml": "^1.2.0"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.24.0",
+    "@babel/preset-typescript": "^7.24.0",
+    "@babel/types": "^7.24.0",
+    "typescript": "^5.4.0"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "name": "@carbon/dsl-runtime",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Runtime helpers the Carbon DSL Babel plugin lowers into. Imported by transformed code; not used directly.",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./worker": "./src/worker.ts",
+    "./permissions": "./src/permissions.ts",
+    "./devtools": "./src/devtools.ts"
+  },
+  "peerDependencies": {
+    "@carbon/runtime": "workspace:*",
+    "solid-js": "^1.8.0"
+  }
+}

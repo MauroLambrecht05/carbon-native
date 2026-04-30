@@ -1,0 +1,23 @@
+[app]
+name = "hello"
+version = "0.1.0"
+display_name = "Carbon Hello"
+dev_url = "http://localhost:5173/"
+
+[runtime]
+backend = "webview2"
+
+[app.window]
+title = "Carbon Hello"
+width = 800
+height = 600
+resizable = true
+decorations = true
+
+[app.capabilities]
+"fs.write" = ["${LOCALAPPDATA}/hello-0.1.0/**", "${HOME}/.hello/**"]
+"fs.read"  = ["${LOCALAPPDATA}/hello-0.1.0/**", "${HOME}/.hello/**"]
+"system.notify" = true
+
+[plugins]
+# none for hello

@@ -1,0 +1,78 @@
+# Plugin manifest — read by the Carbon host at load time.
+# Schema reference: ../../../docs/10-manifest-schema.md
+# Placeholders ({{...}}) are filled in by `carbon plugin create`.
+
+[plugin]
+name          = "{{plugin_name}}"
+version       = "0.1.0"
+description   = "{{plugin_description}}"
+author        = "{{author}}"
+license       = "MIT"
+homepage      = "{{repository}}"
+
+[runtime]
+# Symbol exported from the cdylib. Must match the symbol the #[entry]
+# macro in src/lib.rs expands to. Don't change unless you know why.
+entry               = "carbon_plugin_entry"
+
+# ABI version this plugin targets. The host refuses to load a plugin
+# that targets an ABI it doesn't implement, and the plugin refuses to
+# load against a host older than `requires_host_abi`.
+abi_version         = 1
+requires_host_abi   = 1
+
+# Reload the .dll in-place when the file mtime changes. The host
+# debounces 250ms. State is dropped unless the plugin implements
+# Persist; see ../../docs/04-lifecycle-and-hot-reload.md.
+hot_reload          = true
+
+# Per-plugin tokio runtime. `auto` lets the host pick based on CPU
+# count; raise it if you have CPU-bound async work.
+worker_threads      = "auto"
+command_queue_depth = 64
+
+# After this many panics within 60s, the host quarantines the plugin
+# (refuses commands) until reload. Set to 0 to disable.
+crash_quarantine    = 3
+
+# ─── Permissions ──────────────────────────────────────────────────────
+# Two arrays. `required` causes load to fail if the app didn't grant
+# them. `optional` is delivered as Option<Token> at runtime — the plugin
+# must degrade gracefully if absent.
+
+# [[permissions.required]]
+# kind  = "fs.read"
+# paths = ["./assets/**"]
+#
+# [[permissions.optional]]
+# kind  = "net.http"
+# urls  = ["https://api.example.com/"]
+
+[permissions]
+required = []
+optional = []
+
+# ─── Commands ─────────────────────────────────────────────────────────
+[commands]
+ping = { description = "Health check",        kind = "sync"  }
+echo = { description = "Echo a payload back", kind = "sync"  }
+
+# Per-command override example:
+# [commands.fetch]
+# description = "Fetch a remote URL."
+# kind        = "async"
+# timeout_ms  = 30000
+# idempotent  = true
+
+# ─── Events ───────────────────────────────────────────────────────────
+[events]
+ready = { description = "Fired once after init() completes", replay = "last" }
+
+# ─── Handles ──────────────────────────────────────────────────────────
+[handles]
+max_live = 256
+warn_at  = 192
+
+# ─── Config schema ────────────────────────────────────────────────────
+[config.schema]
+greeting = { type = "string", default = "hello", description = "Word used by echo" }

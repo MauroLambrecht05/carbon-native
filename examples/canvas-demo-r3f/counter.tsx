@@ -1,0 +1,52 @@
+// canvas-demo-r3f / counter.tsx
+//
+// End-to-end demo of solid-three-fiber's idiomatic JSX path. Phase 5
+// added carbon-vite-plugin-three-bridge to the build pipeline; that
+// plugin lifts JSX nested inside `<Canvas>` into a builder fn that
+// solid-three-fiber's runtime evaluates against the three.js renderer
+// — so we get the dual-renderer ergonomics:
+//
+//   * `<view>` / `<text>` / `<canvas>` outside Canvas → carbon-mini
+//     universal renderer (UI tree)
+//   * `<mesh>` / `<boxGeometry>` / `<meshStandardMaterial>` inside
+//     Canvas → solid-three-fiber renderer (three.js scene)
+//
+// Reactive props (signals) work in both spaces — Solid's effect graph
+// re-runs the bridge's prop thunks whenever a signal changes, mutating
+// the three.js object in place.
+
+import { mount, createSignal } from "carbon-mini-runtime";
+import { Canvas } from "solid-three-fiber";
+
+declare const requestAnimationFrame: (cb: (t: number) => void) => number;
+
+function App() {
+  const [angle, setAngle] = createSignal(0);
+
+  // Drive the spin via carbon-mini's rAF binding (the inner three.js
+  // tree updates reactively as `angle()` changes).
+  const tick = (_t: number) => {
+    setAngle((a) => a + 0.02);
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+
+  return (
+    <view class="p-4 bg-gray-100">
+      <text class="text-base text-gray-900">
+        Phase 5: idiomatic JSX inside Canvas (spinning hot-pink cube)
+      </text>
+      <Canvas style={{ width: 600, height: 400 }} background={0x111122}>
+        <perspectiveCamera args={[75, 600 / 400, 0.1, 1000]} position={[0, 0, 4]} />
+        <ambientLight intensity={0.4} />
+        <directionalLight intensity={1} position={[5, 5, 5]} />
+        <mesh rotation-y={angle()}>
+          <boxGeometry args={[1, 1, 1]} />
+          <meshStandardMaterial color={0xff66aa} />
+        </mesh>
+      </Canvas>
+    </view>
+  );
+}
+
+mount(() => <App />);

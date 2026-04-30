@@ -1,0 +1,39 @@
+# =============================================================================
+# permissions/default.toml
+# -----------------------------------------------------------------------------
+# Default permission set for `my-plugin`.
+#
+# A host app pulls this in from its `nova.toml`:
+#
+#   [plugins]
+#   my-plugin = { capability = "default" }
+#
+# Identifiers in `commands.allow` MUST match the strings in the
+# `#[nova::command(permission = "...")]` attributes in
+# `src/extensions/commands/mod.rs`. `nova plugin verify` enforces this.
+# =============================================================================
+
+[set]
+identifier  = "default"
+description = """
+Minimum surface most apps want: read access to the clipboard, no write.
+Apps needing to mutate the clipboard should pull in `allow-all` or add
+`allow-write-clipboard` explicitly.
+"""
+permissions = ["allow-read-clipboard"]
+
+# -----------------------------------------------------------------------------
+# Permission definitions.
+# -----------------------------------------------------------------------------
+
+[[permission]]
+identifier  = "allow-read-clipboard"
+description = "Read the contents of the system clipboard."
+[permission.commands]
+allow = ["read_clipboard"]
+
+[[permission]]
+identifier  = "allow-write-clipboard"
+description = "Write text to the system clipboard."
+[permission.commands]
+allow = ["write_clipboard"]

@@ -1,0 +1,19 @@
+{
+  "name": "babel-preset-char",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Babel preset for Char (@carbon/char). Configures the JSX transform and wraps reactive prop expressions in accessor closures so the framework can subscribe per-prop without a virtual DOM.",
+  "main": "src/index.js",
+  "types": "src/index.d.ts",
+  "files": ["src"],
+  "peerDependencies": {
+    "@babel/core": "^7.24.0"
+  },
+  "dependencies": {
+    "@babel/plugin-transform-react-jsx": "^7.24.0",
+    "@babel/helper-plugin-utils": "^7.24.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.4.0"
+  }
+}

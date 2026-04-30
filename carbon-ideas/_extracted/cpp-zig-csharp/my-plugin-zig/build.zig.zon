@@ -1,0 +1,22 @@
+.{
+    .name = "my-plugin",
+    .version = "0.1.0",
+
+    // Engine framework. Pinned to a tagged release; the host's build pulls
+    // its own copy and the dedup ensures one nova in the link.
+    .dependencies = .{
+        .nova = .{
+            .url  = "https://example.com/nova/0.1.0.tar.gz",
+            .hash = "0000000000000000000000000000000000000000000000000000000000000000",
+        },
+    },
+
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "src",
+        "permissions",
+        "assets",
+        "README.md",
+    },
+}

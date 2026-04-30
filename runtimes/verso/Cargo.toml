@@ -1,0 +1,63 @@
+[package]
+name = "carbon-runtime-verso"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "carbon-native runtime: tao + verso (Servo) + rquickjs + hot reload, single binary"
+
+[[bin]]
+name = "carbon-runtime-verso"
+path = "src/main.rs"
+
+[dependencies]
+# Shared core: config parser, IPC envelope, rquickjs Shell + capability host imports.
+# Pulls in rquickjs, serde, serde_json, toml, globset, anyhow, tracing transitively.
+carbon-core = { path = "../core" }
+
+# verso controller — spawns a pre-built versoview.exe child process and
+# talks to it over ipc-channel. No source build of Servo required.
+verso = { git = "https://github.com/tauri-apps/verso", rev = "572f47ca7ead69ce3e8b0c433e5cff237f0514c9" }
+url = "2"
+http = "1"
+ipc-channel = "0.20"
+percent-encoding = "2"
+
+# Async runtime
+tokio = { version = "1", default-features = false, features = ["rt", "macros", "fs", "time", "sync", "io-util"] }
+
+# File watcher for shell hot-reload — kept per-runtime; verso uses
+# crossbeam_channel::Sender as the transport (vs webview2's tao::EventLoopProxy)
+# because verso's main loop runs on a channel, not a tao event loop.
+notify = "8"
+notify-debouncer-mini = "0.7"
+
+# IPC payload (handler side) + tracing init.
+serde_json = "1"
+anyhow = "1"
+thiserror = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter"] }
+
+# Crossbeam channel for the IPC bridge thread.
+crossbeam-channel = "0.5"
+
+# DPI types — used to set the initial window size on the verso side.
+dpi = { version = "0.1", features = ["serde"] }
+
+# Zstandard decompression for the shipped versoview.exe.zst sidecar. Pure
+# Rust binding (no system zstd dependency). Decompresses ~600 MB/s on a 5825U
+# so unpacking versoview takes ~150 ms (vs UPX-LZMA's ~1500 ms).
+zstd = { version = "0.13", default-features = false }
+
+[build-dependencies]
+# Downloads pre-built versoview.exe at build time and drops it in target/<profile>/
+versoview_build = { git = "https://github.com/tauri-apps/verso", rev = "572f47ca7ead69ce3e8b0c433e5cff237f0514c9" }
+# zstd for build-time compression of the versoview sidecar.
+zstd = { version = "0.13", default-features = false }
+
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+strip = "symbols"
+panic = "abort"

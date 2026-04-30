@@ -1,0 +1,24 @@
+{
+  "name": "carbon-cli",
+  "version": "0.1.0",
+  "description": "carbon-native CLI: scaffold, build, and run apps with any carbon renderer backend",
+  "type": "module",
+  "bin": {
+    "carbon": "./src/index.ts"
+  },
+  "scripts": {
+    "carbon": "bun ./src/index.ts",
+    "build:cli": "bun build --compile --minify --sourcemap=external --external lightningcss --external fsevents --external @babel/preset-typescript ./src/index.ts --outfile ./dist/carbon.exe",
+    "bench:cli": "bun ./build-cli.ts --bench"
+  },
+  "dependencies": {
+    "@babel/core": "^7.29.0",
+    "babel-preset-solid": "^1.9.12",
+    "picocolors": "^1.1.0",
+    "smol-toml": "^1.3.0",
+    "vite": "^5.4.0"
+  },
+  "engines": {
+    "bun": ">=1.3.0"
+  }
+}

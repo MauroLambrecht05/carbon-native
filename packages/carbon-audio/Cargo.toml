@@ -1,0 +1,81 @@
+[package]
+name = "carbon-audio"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Web Audio API-shaped JS bindings backed by cpal (Rust cross-platform audio output). Same JS API across mini/term backends; the audio mixing and decoding lives in Rust."
+
+[lib]
+name = "carbon_audio"
+path = "src/lib.rs"
+
+[dependencies]
+# rquickjs — same exact configuration that carbon-fast-math uses. We
+# expose AudioContext, AudioBuffer, AudioBufferSourceNode, GainNode,
+# OscillatorNode, AnalyserNode, and AudioParam as JsClass implementations
+# and register them on the host context's globals via `register_audio`.
+rquickjs = { version = "0.9", default-features = false, features = ["classes", "macro"] }
+
+# cpal — cross-platform audio output. We use it to open the default output
+# device on macOS / Windows / Linux (PulseAudio + ALSA), and write samples
+# from a callback running on cpal's audio thread. cpal handles the platform
+# unsafety internally; from our side this is safe Rust.
+#
+# Default features include WASAPI on Windows, CoreAudio on macOS, ALSA on
+# Linux. We explicitly disable nothing — the binary-size cost is small
+# (~250 KB on Windows) and removing a backend would break that platform.
+cpal = "0.15"
+
+# symphonia — pure-Rust audio decoder. Wired up here for MP3 (mp3),
+# WAV (wav, pcm — required for `wav` to actually decode samples),
+# Vorbis (vorbis + ogg container), and FLAC (flac). AAC is NOT enabled
+# because the AAC decoder pulls in patent-encumbered code and we'd rather
+# document "AAC unsupported" than ship a fragile path.
+#
+# We disable default features so we can pick exactly the codecs we want;
+# the default set includes everything (AAC included).
+symphonia = { version = "0.5", default-features = false, features = [
+    "mp3",
+    "wav",
+    "pcm",
+    "vorbis",
+    "ogg",
+    "flac",
+] }
+
+# realfft — small, allocation-free FFT used by AnalyserNode. We pick
+# realfft over rustfft because the analyser only ever does real-input
+# FFTs (audio samples are real-valued); realfft is ~2× faster than
+# wrapping a complex FFT around the same data.
+realfft = "3"
+
+# parking_lot — faster mutex than std::sync::Mutex, no poisoning, and
+# (importantly for the audio thread) a lighter wakeup path. We hold these
+# locks for microseconds at a time; std::Mutex's deadlock-detection bookkeeping
+# is pure overhead at this scale.
+parking_lot = "0.12"
+
+# once_cell — used to lazy-init the global node registry (the shared
+# AudioGraph the audio thread reads from). Avoids the unsafe one-shot
+# patterns that plain `static mut` would require.
+once_cell = "1"
+
+anyhow = { version = "1", default-features = false, features = ["std"] }
+
+[features]
+# no-audio: skip cpal device open entirely (useful for CI / headless tests).
+# When this feature is active, AudioContext still works (graph, automation,
+# decodeAudioData) but produces no sound output.
+no-audio = []
+
+[dev-dependencies]
+# Used only by tests in tests/ — same pattern as carbon-fast-math.
+rquickjs = { version = "0.9", features = ["classes", "macro", "loader"] }
+
+[profile.release]
+# Match the mini runtime's profile so the optimizer has the same view when
+# this crate is compiled standalone for benches / tests.
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+debug = false

@@ -1,0 +1,12 @@
+[app]
+name = "mini-counter"
+version = "0.1.0"
+display_name = "Carbon Mini Counter"
+
+[runtime]
+backend = "mini"
+# Pre-compile the JS bundle to lz4-compressed QuickJS bytecode at build
+# time. Skips the parser at runtime. The runtime uses JS_EvalFunction to
+# execute compiled-script bodies (NOT JS_Call) so Vite library-mode output
+# loads correctly.
+bytecode = true

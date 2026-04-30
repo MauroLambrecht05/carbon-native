@@ -1,0 +1,51 @@
+
+carbon — desktop-app framework CLI (rust)
+
+Usage:
+  carbon <command> [options] [project-dir]
+
+Commands:
+  init      Scaffold a new project (alias: new)
+  run       Build everything that needs building, then launch the app
+  build     Build UI + shell + runtime, but don't launch
+  dev       Watch source, auto-rebuild + auto-relaunch on change
+  plugin    Manage native plugins (new / build / install / list / info)
+  create    Deprecated alias of init
+
+Options:
+  -r, --runtime <name>    Override the carbon.toml [runtime] backend
+                          (one of: webview2, mini, verso, term)
+  -f, --force, --no-cache Force rebuild even if cache says nothing changed
+  -h, --help              Show this help
+
+Init flags:
+  --here                  Scaffold in the current directory instead of <name>/
+  --run, --start          After scaffolding, immediately start `carbon dev`
+  --no-install            Skip `bun install` (default: install)
+  -b, --backend <name>    Override the default backend ("mini")
+
+Plugin subcommands:
+  carbon plugin new <name> [--lang rust|zig]   Scaffold a new plugin
+  carbon plugin build [--release]              Build the plugin in CWD
+  carbon plugin install [name]                 Copy built lib into host app
+  carbon plugin list                           List installed plugins
+  carbon plugin info <name>                    Show a plugin's manifest
+
+Examples:
+  $ carbon init my-app                # creates ./my-app/, installs, prints next-step
+  $ carbon init my-app --run          # scaffold + install + start dev
+  $ carbon init --here counter        # scaffold inside current dir
+  $ cd examples/hello && carbon run
+  $ carbon build ./path/to/app
+  $ carbon plugin new my-thing --lang rust
+  $ cd my-thing && carbon plugin build --release && carbon plugin install
+
+Environment:
+  CARBON_USE_BUN=1            Force the wrapper to skip the Rust binary
+  CARBON_USE_COMPILED=1       Force the wrapper to use cli/dist/carbon{.exe}
+  CARBON_CLI_FINGERPRINT=compiled   By default the Rust CLI fingerprints
+                              cli/src/ (matching the bun-source TS CLI) so
+                              caches stay compatible across CLI swaps. Set
+                              this to "compiled" to instead stat the running
+                              Rust binary itself.
+

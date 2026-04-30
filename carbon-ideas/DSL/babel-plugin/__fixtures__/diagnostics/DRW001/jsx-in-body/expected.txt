@@ -1,0 +1,3 @@
+carbon-dsl[DRW001]: JSX is not allowed inside a `draw` block
+  > 3 |   return <View />;
+              ^^^^^^^^

@@ -1,0 +1,65 @@
+﻿[
+    {
+        "name":  "vector3_add_chain",
+        "iterations":  1000000,
+        "js_ms":  792.7,
+        "rust_ms":  571.24,
+        "js_ns_per_op":  792.7,
+        "rust_ns_per_op":  571.24,
+        "speedup":  1.39
+    },
+    {
+        "name":  "vector3_normalize",
+        "iterations":  1000000,
+        "js_ms":  775.82,
+        "rust_ms":  387.97,
+        "js_ns_per_op":  775.82,
+        "rust_ns_per_op":  387.97,
+        "speedup":  2
+    },
+    {
+        "name":  "vector3_dot",
+        "iterations":  1000000,
+        "js_ms":  269.7,
+        "rust_ms":  235.6,
+        "js_ns_per_op":  269.7,
+        "rust_ns_per_op":  235.6,
+        "speedup":  1.14
+    },
+    {
+        "name":  "matrix4_multiply",
+        "iterations":  1000000,
+        "js_ms":  3440.6,
+        "rust_ms":  237.06,
+        "js_ns_per_op":  3440.6,
+        "rust_ns_per_op":  237.06,
+        "speedup":  14.51
+    },
+    {
+        "name":  "quaternion_slerp",
+        "iterations":  1000000,
+        "js_ms":  682.25,
+        "rust_ms":  244.02,
+        "js_ns_per_op":  682.25,
+        "rust_ns_per_op":  244.02,
+        "speedup":  2.8
+    },
+    {
+        "name":  "vector3_applymatrix4",
+        "iterations":  1000000,
+        "js_ms":  1036.26,
+        "rust_ms":  234.47,
+        "js_ns_per_op":  1036.26,
+        "rust_ns_per_op":  234.47,
+        "speedup":  4.42
+    },
+    {
+        "name":  "scene_traversal_1k",
+        "iterations":  1000000,
+        "js_ms":  1288.73,
+        "rust_ms":  1167.14,
+        "js_ns_per_op":  1288.73,
+        "rust_ns_per_op":  1167.14,
+        "speedup":  1.1
+    }
+]

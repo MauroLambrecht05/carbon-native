@@ -1,0 +1,17 @@
+﻿[carbon-mini-timing] phase=args_resolved elapsed_ms=0.25
+[carbon-mini-timing] phase=window_built elapsed_ms=25.57
+[carbon-mini-timing] phase=softbuffer_ready elapsed_ms=25.86
+[carbon-mini-timing] phase=font_preloaded elapsed_ms=27.35
+[carbon-mini-timing] phase=js_runtime_ready elapsed_ms=27.73
+[carbon-mini-timing] phase=host_imports_registered elapsed_ms=27.77
+[carbon-mini-timing] phase=gpu_init_lazy elapsed_ms=251.59
+[carbon-mini-timing] phase=bundle_evaluated elapsed_ms=294.65
+[carbon-mini-timing] phase=first_paint_before_show elapsed_ms=294.68
+[carbon-mini-timing] phase=first_paint_visible elapsed_ms=294.71
+[carbon-mini-timing] phase=paint_pixmap_alloc elapsed_ms=0.23
+[carbon-mini-timing] phase=paint_pixmap_filled elapsed_ms=0.34
+[carbon-mini-timing] phase=gpu_readback w=400 h=300 elapsed_ms=2.45
+[carbon-mini-timing] phase=canvas_blit id=1 elapsed_ms=3.09
+[carbon-mini-timing] phase=paint_nodes_painted elapsed_ms=3.83
+[carbon-mini-timing] phase=paint_rgba_converted elapsed_ms=4.32
+

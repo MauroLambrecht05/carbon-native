@@ -1,0 +1,25 @@
+{
+  "name": "carbon-vite-plugin-three-bridge",
+  "version": "0.1.0",
+  "description": "Babel/Vite plugin that bridges JSX inside <Canvas> (solid-three-fiber) trees into the three-fiber renderer, side-stepping babel-preset-solid's single-moduleName-per-file constraint.",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": {
+      "default": "./src/index.js"
+    },
+    "./babel": {
+      "default": "./src/babel.js"
+    }
+  },
+  "files": [
+    "src",
+    "README.md"
+  ],
+  "peerDependencies": {
+    "@babel/core": "^7.20.0"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.29.0"
+  }
+}

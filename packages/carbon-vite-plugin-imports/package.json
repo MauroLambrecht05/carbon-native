@@ -1,0 +1,23 @@
+{
+  "name": "carbon-vite-plugin-imports",
+  "version": "0.1.0",
+  "description": "Vite plugin: resolves `import 'carbon:*'` virtual modules into named re-exports of the runtime globals installed by carbon native plugins. Also performs build-time capability validation against carbon.toml [plugins].",
+  "type": "module",
+  "main": "./src/index.js",
+  "types": "./src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/index.js"
+    }
+  },
+  "files": [
+    "src"
+  ],
+  "dependencies": {
+    "smol-toml": "^1.3.0"
+  },
+  "peerDependencies": {
+    "vite": "^5.0.0"
+  }
+}

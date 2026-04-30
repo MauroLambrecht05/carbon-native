@@ -1,0 +1,14 @@
+# =============================================================================
+# permissions/allow-all.toml
+# -----------------------------------------------------------------------------
+# Grant every permission this plugin defines. Convenient for development;
+# avoid in production builds.
+# =============================================================================
+
+[set]
+identifier  = "allow-all"
+description = "Grant every permission `my-plugin` exposes. Avoid in production."
+permissions = [
+    "allow-read-clipboard",
+    "allow-write-clipboard",
+]

@@ -1,0 +1,20 @@
+{
+  "name": "carbon-vite-plugin-assets",
+  "version": "0.1.0",
+  "description": "Vite plugin: handles non-JS imports for carbon apps. Shaders/text (.wgsl/.glsl/.frag/.vert/.txt/.md) inline as strings; PNG/JPEG/WebP/AVIF resolve to URLs that point at dist/assets/.",
+  "type": "module",
+  "main": "./src/index.js",
+  "types": "./src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/index.js"
+    }
+  },
+  "files": [
+    "src"
+  ],
+  "peerDependencies": {
+    "vite": "^5.0.0"
+  }
+}

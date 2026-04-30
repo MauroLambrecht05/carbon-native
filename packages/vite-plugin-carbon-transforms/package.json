@@ -1,0 +1,22 @@
+{
+  "name": "carbon-vite-plugin-transforms",
+  "version": "0.1.0",
+  "description": "Vite plugin: carbon-specific compile-time transforms. Today: production console-strip + DEBUG-block elimination. Future home for decorators / namespaced events / language extensions once their feature set is locked.",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "files": ["src"],
+  "dependencies": {
+    "@babel/parser": "^7.24.0",
+    "@babel/traverse": "^7.24.0",
+    "@babel/generator": "^7.24.0",
+    "@babel/types": "^7.24.0"
+  },
+  "devDependencies": {
+    "@types/babel__traverse": "^7.20.0",
+    "@types/babel__generator": "^7.6.8"
+  },
+  "peerDependencies": {
+    "vite": "^5.0.0"
+  }
+}

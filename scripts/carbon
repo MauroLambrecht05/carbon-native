@@ -1,0 +1,44 @@
+#!/usr/bin/env sh
+# carbon-cli wrapper (POSIX).
+#
+# Dispatch order:
+#   1. Rust binary at cli/rust/target/release/carbon{,.exe} — pure-Rust
+#      cache-hit hot path (~10-15 ms wall). Cache miss shells out to bun
+#      internally. Set CARBON_USE_BUN=1 to skip this.
+#   2. `bun cli/src/index.ts` (current default; ~150 ms cold-start with
+#      lazy-imports). Set CARBON_USE_COMPILED=1 to skip this.
+#   3. Compiled bun-build binary at cli/dist/carbon{,.exe} (legacy fallback).
+
+DIR="$(dirname "$0")"
+RUST_EXE="$DIR/../cli/rust/target/release/carbon"
+[ -x "$DIR/../cli/rust/target/release/carbon.exe" ] && RUST_EXE="$DIR/../cli/rust/target/release/carbon.exe"
+
+CLI_SRC="$DIR/../cli/src/index.ts"
+
+CLI_EXE="$DIR/../cli/dist/carbon"
+[ -x "$DIR/../cli/dist/carbon.exe" ] && CLI_EXE="$DIR/../cli/dist/carbon.exe"
+
+# CARBON_USE_COMPILED forces the legacy compiled-bun binary.
+if [ "${CARBON_USE_COMPILED:-0}" = "1" ] && [ -x "$CLI_EXE" ]; then
+  exec "$CLI_EXE" "$@"
+fi
+
+# CARBON_USE_BUN forces the bun-source path (skip Rust).
+if [ "${CARBON_USE_BUN:-0}" != "1" ] && [ -x "$RUST_EXE" ]; then
+  exec "$RUST_EXE" "$@"
+fi
+
+if command -v bun >/dev/null 2>&1; then
+  exec bun "$CLI_SRC" "$@"
+fi
+
+if [ -x "$CLI_EXE" ]; then
+  exec "$CLI_EXE" "$@"
+fi
+
+echo "carbon: no carbon binary found. Tried:" >&2
+echo "  Rust:     $RUST_EXE" >&2
+echo "  bun src:  $CLI_SRC (requires bun on PATH)" >&2
+echo "  compiled: $CLI_EXE" >&2
+echo "carbon: install bun (https://bun.sh) or run \`cargo build --release\` from cli/rust/." >&2
+exit 1

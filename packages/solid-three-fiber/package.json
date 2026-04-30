@@ -1,0 +1,30 @@
+{
+  "name": "solid-three-fiber",
+  "version": "0.1.0",
+  "description": "Solid bridge for three.js — JSX intrinsics that map to three.js objects, rendered via carbon-three-renderer.",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./types": "./src/types.ts"
+  },
+  "files": ["src"],
+  "scripts": {
+    "test": "bun test"
+  },
+  "peerDependencies": {
+    "solid-js": "^1.9.0",
+    "three": "^0.143.0",
+    "carbon-three-renderer": "*",
+    "carbon-mini-runtime": "*"
+  },
+  "devDependencies": {
+    "solid-js": "^1.9.0",
+    "three": "^0.160.0",
+    "@types/three": "^0.160.0",
+    "carbon-three-renderer": "*",
+    "carbon-mini-runtime": "*",
+    "typescript": "^5.6.0"
+  }
+}

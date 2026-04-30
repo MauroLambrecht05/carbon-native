@@ -1,0 +1,52 @@
+Final benchmark — carbon-mini first_paint_visible after both Win32 optimizations applied
+========================================================================================
+
+Captured 2026-04-26 via:
+  scripts/bench-timings.ps1 -Exe runtimes/mini/target/release/carbon-mini.exe \
+    -ProjectDir examples/mini-counter -N 10
+
+Per-iteration first_paint_visible (warm system, n=10):
+[#1] window-shown @ 103.8ms
+[#2] window-shown @ 105.0ms
+[#3] window-shown @ 105.5ms
+[#4] window-shown @ 105.0ms
+[#5] window-shown @ 105.7ms
+[#6] window-shown @ 107.4ms
+[#7] window-shown @ 115.5ms
+[#8] window-shown @ 104.4ms
+[#9] window-shown @ 105.6ms
+[#10] window-shown @ 107.3ms
+
+Aggregated (p50/p95/min/max), sorted chronologically:
+
+phase                               p50      p95      min      max
+-----                               ---      ---      ---      ---
+args_resolved                      0.24     0.28     0.21     0.30
+window_built                      31.03    32.61    29.70    39.07
+softbuffer_ready                  39.38    41.04    38.86    47.50
+font_preloaded                    48.85    50.41    48.25    57.36
+js_runtime_ready                  57.03    58.78    56.35    66.11
+host_imports_registered           64.78    66.46    64.11    74.11
+bundle_read                       73.32    75.23    72.26    82.99
+bundle_decompressed               81.13    83.44    80.08    91.19
+bundle_evaluated                  89.73    91.70    88.50    99.91
+first_paint_before_show           97.65    99.44    96.05   107.73
+first_paint_visible              105.45   107.36   103.77   115.53     <- TARGET
+
+Per-paint internals (post-show redraw - fires AFTER first_paint_visible):
+paint_pixmap_alloc                 0.30     0.37     0.25     0.40
+paint_pixmap_filled                4.46     5.38     4.23     6.09
+paint_nodes_painted                5.83     7.52     5.27     7.94
+paint_rgba_converted               7.53     9.12     6.93    10.51
+
+p50 first_paint_visible: 105.45 ms (range 103.77 - 115.53 across n=10)
+vs warm baseline (same code without optimizations): 167.97 ms p50
+Saving: 62.52 ms (-37%)
+
+Cross-run sanity check (multiple n=10 runs, same warm system):
+  Run 1: p50 = 106.41 ms
+  Run 2: p50 = 105.66 ms
+  Run 3: p50 = 100.83 ms
+  Run 4: p50 = 106.03 ms
+  Run 5: p50 = 105.45 ms
+  Median across 5 runs: ~106 ms.

@@ -1,0 +1,14 @@
+[app]
+name = "file-browser"
+version = "0.1.0"
+display_name = "Carbon File Browser"
+
+[runtime]
+backend = "mini"
+# Pre-compile the JS bundle to lz4-compressed QuickJS bytecode at build time.
+bytecode = true
+
+[app.capabilities]
+# Allow read/list anywhere under the user profile. The runtime expands
+# ${USERPROFILE} on Windows and ~ on unix into the actual home directory.
+"fs.read" = ["${USERPROFILE}/**", "~/**"]

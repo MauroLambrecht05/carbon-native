@@ -1,0 +1,11 @@
+{
+  "name": "carbon-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "carbon-native monorepo: cli + runtimes + packages + examples",
+  "workspaces": [
+    "cli",
+    "packages/*",
+    "examples/*"
+  ]
+}

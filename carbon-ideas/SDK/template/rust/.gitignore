@@ -1,0 +1,15 @@
+/target
+Cargo.lock
+*.dll
+*.so
+*.dylib
+*.pdb
+**/*.rs.bk
+
+.idea/
+.vscode/
+.DS_Store
+
+# carbon dev writes hot-reload state snapshots and IPC traces here.
+# Safe to nuke; the host re-creates as needed.
+.carbon/

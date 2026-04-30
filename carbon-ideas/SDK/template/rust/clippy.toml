@@ -1,0 +1,11 @@
+avoid-breaking-exported-api = false
+msrv = "1.75"
+# Plugins are libraries by build kind, but they're applications by
+# intent — disallowing print/dbg in lib code is right for us.
+disallowed-macros = [
+    { path = "std::dbg",     reason = "use tracing::debug! instead" },
+    { path = "std::print",   reason = "use tracing::info! instead"  },
+    { path = "std::println", reason = "use tracing::info! instead"  },
+    { path = "std::eprint",  reason = "use tracing::error! instead" },
+    { path = "std::eprintln",reason = "use tracing::error! instead" },
+]

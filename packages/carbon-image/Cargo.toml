@@ -1,0 +1,76 @@
+[package]
+name = "carbon-image"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Native image loader for carbon-mini. Decodes PNG/JPEG/GIF/BMP/ICO/TIFF/WebP/AVIF via the `image` crate, exposes a CarbonImage class to QuickJS, and provides a path/bytes-keyed RGBA cache the host can hand to the GPU canvas as texture data."
+
+[lib]
+name = "carbon_image"
+path = "src/lib.rs"
+
+[dependencies]
+# rquickjs — same shape carbon-fast-math uses. `classes` enables Class<T>;
+# `macro` brings in the proc-macros (used here only for #[derive(Trace)]
+# style impls; we hand-roll JsClass like vector3.rs because we need
+# accessor properties for read-only width/height/format).
+rquickjs = { version = "0.9", default-features = false, features = ["classes", "macro"] }
+
+# `image` — the heart of this crate. We deliberately disable defaults and
+# opt-in only the formats we want to ship, keeping the binary delta small.
+#
+# Default features pull in PNG, JPEG, GIF, BMP, ICO, TIFF, WebP, TGA, DDS,
+# HDR, OpenEXR, FF, PNM, FARBFELD, AVIF *and* the rayon-based parallel
+# decoders. Enabling everything lands at ~3 MB of object code (per the
+# README hard-constraint #5). Our default feature set is PNG + JPEG only:
+# 95% of real-world web image traffic, ~700 KB of text, no extra DLL deps.
+#
+# Apps that need GIF/WebP/AVIF opt in via feature flags below; those flags
+# propagate up through `runtimes/mini/Cargo.toml` so the crate user picks
+# what to compile in.
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+
+anyhow = { version = "1", default-features = false, features = ["std"] }
+
+[features]
+# Default: PNG + JPEG only. Smallest binary, covers the common case.
+default = []
+
+# Add GIF (animation frames are flattened to the first frame).
+# +~150 KB.
+gif = ["image/gif"]
+
+# Add WebP (lossy + lossless).
+# +~200 KB. The `image` crate uses pure-Rust `image-webp`, so no system
+# libwebp dep — works on Windows out of the box.
+webp = ["image/webp"]
+
+# Add AVIF. WARNING: pulls in `dav1d`-style decoder. The `image` crate
+# uses pure-Rust `ravif` which adds ~500 KB by itself plus its
+# transitive deps (~2 MB total). Off by default for that reason.
+avif = ["image/avif"]
+
+# Add the remaining "lesser used but trivial" formats: BMP, ICO, TIFF.
+# +~80 KB combined; turned on individually so users can pick.
+bmp = ["image/bmp"]
+ico = ["image/ico"]
+tiff = ["image/tiff"]
+
+# Convenience: enable everything we support. ~3 MB delta.
+all-formats = ["gif", "webp", "avif", "bmp", "ico", "tiff"]
+
+[dev-dependencies]
+# Tests spin up an rquickjs context the same way carbon-fast-math does.
+rquickjs = { version = "0.9", features = ["classes", "macro", "loader"] }
+# Test fixtures rely on the `image` crate's own encoders to produce
+# round-trip PNG/JPEG bytes, so we can decode-then-compare without
+# checking binary fixtures into git.
+image = { version = "0.25", features = ["png", "jpeg"] }
+
+[profile.release]
+# Match runtimes/mini's release profile so binary measurements reported
+# in IMAGE_BENCH.md reflect the actual shipped configuration.
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+debug = false

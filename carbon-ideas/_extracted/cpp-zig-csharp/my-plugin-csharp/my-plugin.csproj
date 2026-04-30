@@ -1,0 +1,90 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- =====================================================================
+       Identity
+       =====================================================================
+       <AssemblyName> = MSBuildProjectName = folder on disk = plugin id.
+       Do not override <AssemblyName>.
+
+       <RootNamespace> is the language-level Pascal-cased translation of
+       the kebab-case plugin id, used for namespaces and type names. The
+       msbuild expression below converts "my-plugin" to "MyPlugin".
+       Re-derive after a rename so namespaces stay coherent.
+       ===================================================================== -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+
+    <!-- The id on disk == AssemblyName, never written elsewhere. -->
+    <PackageId>$(MSBuildProjectName)</PackageId>
+
+    <!-- Pascal-cased namespace derived from the project name. -->
+    <RootNamespace>MyPlugin</RootNamespace>
+
+    <Version>0.1.0</Version>
+    <Authors>Your Name</Authors>
+    <Description>my-plugin — a nova plugin</Description>
+  </PropertyGroup>
+
+  <!-- =====================================================================
+       Generated identity header. Emitted by the Nova MSBuild target into
+       obj/, then included in compilation. Defines:
+           internal static class PluginInfo {
+               public const string Id      = "my-plugin";
+               public const string Version = "0.1.0";
+           }
+       Source files reference Nova.PluginInfo.Id rather than typing the
+       literal — same model as nova_plugin_id.h in the C++ scaffold.
+       ===================================================================== -->
+  <Target Name="GenerateNovaPluginInfo" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <NovaPluginInfoFile>$(IntermediateOutputPath)PluginInfo.g.cs</NovaPluginInfoFile>
+    </PropertyGroup>
+    <WriteLinesToFile
+      File="$(NovaPluginInfoFile)"
+      Lines="namespace $(RootNamespace) %3B internal static class PluginInfo { public const string Id = &quot;$(MSBuildProjectName)&quot;%3B public const string Version = &quot;$(Version)&quot;%3B }"
+      Overwrite="true" />
+    <ItemGroup>
+      <Compile Include="$(NovaPluginInfoFile)" />
+    </ItemGroup>
+  </Target>
+
+  <!-- =====================================================================
+       Engine framework + the source generator that emits the registration
+       table from [NovaExtension] annotations.
+       ===================================================================== -->
+  <ItemGroup>
+    <PackageReference Include="Nova.Framework"           Version="0.1.*" />
+    <PackageReference Include="Nova.SourceGen"           Version="0.1.*"
+                      OutputItemType="Analyzer"
+                      ReferenceOutputAssembly="false" />
+    <PackageReference Include="Nova.Skia"                Version="0.1.*"
+                      Condition="Exists('src/Extensions/Widgets')" />
+  </ItemGroup>
+
+  <!-- =====================================================================
+       Engine metadata read by `nova plugin scan`. Mirrors the
+       [package.metadata.nova] block in the Rust scaffold.
+       ===================================================================== -->
+  <ItemGroup>
+    <NovaPluginManifest
+      Include="@(MSBuildThisFileFullPath)"
+      EngineVersion="^0.1"
+      Abi="1"
+      Platforms="linux;macos;windows"
+      PermissionDefault="permissions/default.toml"
+      PermissionSets="permissions/default.toml;permissions/allow-all.toml"
+      AssetsThemes="assets/themes"
+      AssetsIcons="assets/icons" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="permissions/**/*.toml">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
+</Project>

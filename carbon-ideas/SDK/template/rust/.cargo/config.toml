@@ -1,0 +1,39 @@
+# Local Cargo settings for the plugin. The Carbon CLI reads target dirs
+# from here when copying the built .dll next to the app bundle.
+
+[build]
+target-dir = "target"
+
+[alias]
+# `cargo plug` builds in release with the same flags the host uses.
+plug       = "build --release"
+# Quick smoke test path used by `carbon dev` before reload.
+plug-check = "check --release --message-format=short"
+
+# ─── Linker tweaks ────────────────────────────────────────────────────
+# These cut .dll size by 30–50% on cold start. Hot reload re-uses the
+# previous .dll's pages, so debug builds prioritise build speed.
+
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "link-arg=/DEBUG:NONE", "-C", "link-arg=/OPT:REF"]
+
+[target.aarch64-pc-windows-msvc]
+rustflags = ["-C", "link-arg=/DEBUG:NONE", "-C", "link-arg=/OPT:REF"]
+
+[target.x86_64-unknown-linux-gnu]
+linker    = "clang"
+rustflags = [
+    "-C", "link-arg=-fuse-ld=lld",
+    "-C", "link-arg=-Wl,--gc-sections",
+    "-C", "link-arg=-Wl,-z,relro,-z,now",
+]
+
+[target.aarch64-unknown-linux-gnu]
+linker    = "clang"
+rustflags = ["-C", "link-arg=-fuse-ld=lld"]
+
+[target.x86_64-apple-darwin]
+rustflags = ["-C", "link-arg=-Wl,-dead_strip"]
+
+[target.aarch64-apple-darwin]
+rustflags = ["-C", "link-arg=-Wl,-dead_strip"]

@@ -1,0 +1,17 @@
+[app]
+name = "clipboard-demo"
+version = "0.1.0"
+display_name = "Carbon Clipboard Demo"
+
+[runtime]
+backend = "mini"
+bytecode = true
+
+# ── Plugin grants ─────────────────────────────────────────────────────────
+# carbon-clipboard requires both `clipboard.read` and `clipboard.write` to
+# load (the manifest declares them as required, and the runtime refuses to
+# load the plugin if either is missing). The build plugin
+# (carbon-vite-plugin-imports) ALSO checks that `clipboard` is listed here
+# before resolving `import "carbon:clipboard"`.
+[plugins.clipboard]
+capabilities = ["clipboard.read", "clipboard.write"]

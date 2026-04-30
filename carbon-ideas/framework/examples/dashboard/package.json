@@ -1,0 +1,22 @@
+{
+  "name": "char-dashboard",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "carbon dev",
+    "build": "carbon build"
+  },
+  "dependencies": {
+    "@carbon/char": "workspace:*",
+    "@carbon/runtime": "workspace:*"
+  },
+  "devDependencies": {
+    "@carbon/cli": "workspace:*",
+    "@carbon/dsl-babel": "workspace:*",
+    "babel-preset-char": "workspace:*",
+    "@babel/core": "^7.24.0",
+    "@babel/preset-env": "^7.24.0",
+    "@babel/preset-typescript": "^7.24.0",
+    "typescript": "^5.4.0"
+  }
+}

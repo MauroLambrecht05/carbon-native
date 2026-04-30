@@ -1,0 +1,17 @@
+{
+  "name": "audio-demo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "carbon-mini-runtime": "file:../../packages/mini-runtime",
+    "solid-js": "^1.9.0"
+  },
+  "devDependencies": {
+    "carbon-vite-plugin-tailwind": "file:../../packages/vite-plugin-tailwind",
+    "carbon-vite-plugin-transforms": "file:../../packages/vite-plugin-carbon-transforms",
+    "vite": "^5.4.0",
+    "vite-plugin-solid": "^2.10.0",
+    "typescript": "^5.6.0"
+  }
+}

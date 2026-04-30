@@ -1,0 +1,3 @@
+carbon-dsl[NFN002]: plugin 'my-plugin' has no command 'echoo' (did you mean 'echo'?)
+  > 1 | native fn echo = my-plugin.echoo;
+        ^

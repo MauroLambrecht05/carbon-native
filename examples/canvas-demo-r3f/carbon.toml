@@ -1,0 +1,10 @@
+[app]
+name = "canvas-demo-r3f"
+version = "0.1.0"
+display_name = "Carbon Canvas Demo (r3f-style)"
+
+[runtime]
+backend = "mini"
+# Pre-compile the JS bundle to lz4-compressed QuickJS bytecode at build
+# time (matches mini-counter / canvas-demo).
+bytecode = true

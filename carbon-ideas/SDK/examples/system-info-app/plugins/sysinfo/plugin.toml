@@ -1,0 +1,58 @@
+[plugin]
+name        = "sysinfo"
+version     = "0.1.0"
+description = "Host facts, CPU samples, and process watcher."
+author      = "Carbon SDK examples"
+license     = "MIT"
+
+[runtime]
+entry               = "carbon_plugin_entry"
+abi_version         = 1
+requires_host_abi   = 1
+hot_reload          = true
+worker_threads      = 2
+command_queue_depth = 64
+crash_quarantine    = 3
+
+# ─── Required permissions ────────────────────────────────────────────
+# These are non-negotiable — without them, whoami/sample/watch can't
+# do anything meaningful, so refusing to load is the right call.
+
+[[permissions.required]]
+kind  = "os.info"
+
+[[permissions.required]]
+kind  = "fs.read"
+paths = ["/proc/**", "/sys/devices/system/cpu/**"]
+
+# ─── Optional permissions ────────────────────────────────────────────
+# Only used to enrich `whoami` with location data. Absent ⇒ `geo: null`.
+
+[[permissions.optional]]
+kind = "net.http"
+urls = ["https://api.ipify.org/", "https://ipapi.co/"]
+
+[commands]
+whoami          = { description = "Host fact summary",                    kind = "async", timeout_ms = 3000  }
+sample_cpu      = { description = "One-shot CPU usage sample (0..1)",     kind = "async", timeout_ms = 1000  }
+watch_processes = { description = "Stream top-N process snapshots",       kind = "streaming" }
+
+[events]
+ready      = { description = "Fired once after init completes", replay = "last"  }
+cpu_sample = { description = "1Hz CPU sample (0..1 fraction)",  policy = "drop", buffer = 16 }
+
+[handles]
+max_live = 32
+warn_at  = 24
+
+[handles.types.ProcessWatcher]
+max_live = 4
+
+[config.schema]
+sample_interval_ms = { type = "int", default = 1000, min = 100, max = 60000,
+                       description = "Period of the cpu_sample event"   }
+top_n_default      = { type = "int", default = 8, min = 1, max = 64,
+                       description = "Default top-N for watch_processes" }
+
+[devtools]
+panel = { id = "sysinfo.processes", title = "Processes", refresh_ms = 1000 }

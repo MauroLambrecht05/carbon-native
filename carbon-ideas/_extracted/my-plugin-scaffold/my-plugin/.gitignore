@@ -1,0 +1,14 @@
+# Rust
+/target
+Cargo.lock
+
+# Editor / OS
+.DS_Store
+.idea
+.vscode
+*.swp
+
+# Codegen produced by `nova plugin scan` against this crate. Lives in the
+# host's build dir, but if you run scans manually from here this is where
+# they land.
+.nova/

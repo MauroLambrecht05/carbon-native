@@ -1,0 +1,9 @@
+/zig-cache
+/zig-out
+.zig-cache/
+.cache/
+.vscode/
+.idea/
+*.swp
+.DS_Store
+.nova/

@@ -1,0 +1,26 @@
+.{
+    .name = "{{plugin_name}}",
+    .version = "0.1.0",
+    .minimum_zig_version = "0.13.0",
+
+    .dependencies = .{
+        .carbon_plugin = .{
+            // Pinned by the Carbon CLI on `carbon plugin create`.
+            // The CLI fills `.hash` from the SDK's lockfile; do not
+            // edit by hand unless you know your way around `zig fetch`.
+            .url = "https://carbon.dev/sdk/zig/carbon-plugin-0.1.0.tar.gz",
+            .hash = "{{carbon_plugin_hash}}",
+        },
+    },
+
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "src",
+        "tests",
+        "plugin.toml",
+        "README.md",
+        "CHANGELOG.md",
+        "LICENSE",
+    },
+}

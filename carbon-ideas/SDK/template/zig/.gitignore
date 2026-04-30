@@ -1,0 +1,9 @@
+zig-cache/
+zig-out/
+.zig-cache/
+*.dll
+*.so
+*.dylib
+*.pdb
+.idea/
+.vscode/

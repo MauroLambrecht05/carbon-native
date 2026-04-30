@@ -1,0 +1,41 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+
+    // Engine renders through Skia; no DOM, no document, no window globals.
+    // Web-platform-shaped APIs live behind @nova/sdk.
+    "lib": ["ES2022"],
+
+    // TC39 stage-3 decorators (TS 5.0+). The engine's @plugin / @extension /
+    // @command implementations are stage-3 compliant — no
+    // experimentalDecorators flag needed.
+    "useDefineForClassFields": true,
+
+    // Solid JSX with the engine's custom runtime. Even if this plugin has
+    // no widgets, the type augmentations from @nova/sdk's IntrinsicElements
+    // mean other plugins' widgets render correctly when imported here.
+    "jsx": "preserve",
+    "jsxImportSource": "@nova/sdk",
+
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitOverride": true,
+
+    "declaration": true,
+    "declarationMap": true,
+    "sourceMap": true,
+
+    "esModuleInterop": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+
+    "outDir": "./dist",
+    "rootDir": "./src"
+  },
+  "include": ["src"],
+  "exclude": ["node_modules", "dist", "tests"]
+}

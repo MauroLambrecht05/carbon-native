@@ -1,0 +1,41 @@
+[package]
+name = "carbon-fast-math"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Rust-native QuickJS classes mirroring three.js's math API (Vector3, Matrix4, Quaternion, Box3, Frustum, Color). Drop-in replacement that runs ~10-50x faster than three.js's JS implementations under QuickJS."
+
+[lib]
+name = "carbon_fast_math"
+path = "src/lib.rs"
+
+[dependencies]
+# rquickjs with the class macro feature so we can derive #[class]/#[methods].
+# `classes` is required to use the Class type at all; `macro` brings in the
+# proc-macros that emit the JsClass impls. We don't pull in `loader` because
+# the host runtime is responsible for its own module loader if any.
+rquickjs = { version = "0.9", default-features = false, features = ["classes", "macro"] }
+
+# glam — SIMD-aware math library. Vec3 is a thin wrapper around [f32; 3]
+# that lights up SSE2 on x86_64 by default. Matrix4 is Mat4 = column-major
+# 4x4 of f32, also SIMD-vectorized. Same memory layout as three.js's
+# Float32Array-backed Matrix4.elements (column-major, 16 floats).
+#
+# IMPORTANT: glam's Vec3 default is `Vec3 = [f32; 3]`. Some methods (notably
+# the "_a" variants like `Vec3A`) use 16-byte aligned [f32; 4]. We use Vec3
+# to match three.js's exact memory shape (3 contiguous f32s per vector).
+glam = { version = "0.30", default-features = false, features = ["std"] }
+
+[dev-dependencies]
+# Used only by tests in tests/ — the tests spin up a full rquickjs context
+# and run JS that exercises every method.
+rquickjs = { version = "0.9", features = ["classes", "macro", "loader"] }
+
+[profile.release]
+# Match the mini runtime's profile so the optimizer has the same view when
+# this crate is compiled standalone for benches / tests. The mini runtime
+# bakes this in via its own [profile.release] in runtimes/mini/Cargo.toml.
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+debug = false

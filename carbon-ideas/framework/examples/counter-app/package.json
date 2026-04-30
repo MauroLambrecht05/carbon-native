@@ -1,0 +1,22 @@
+{
+  "name": "counter-app-char",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "carbon dev",
+    "build": "carbon build"
+  },
+  "dependencies": {
+    "@carbon/char": "workspace:*",
+    "@carbon/runtime": "workspace:*"
+  },
+  "devDependencies": {
+    "@carbon/cli": "workspace:*",
+    "@carbon/dsl-babel": "workspace:*",
+    "@babel/core": "^7.24.0",
+    "@babel/preset-env": "^7.24.0",
+    "@babel/preset-typescript": "^7.24.0",
+    "babel-preset-char": "workspace:*",
+    "typescript": "^5.4.0"
+  }
+}

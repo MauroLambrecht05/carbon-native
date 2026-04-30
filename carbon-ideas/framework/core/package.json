@@ -1,0 +1,40 @@
+{
+  "name": "@carbon/char",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Char — Carbon's native-first UI framework. Skia-targeted scene-graph rendering with frame-aligned reactivity.",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./jsx-runtime": {
+      "types": "./src/jsx-runtime/index.ts",
+      "default": "./src/jsx-runtime/index.ts"
+    },
+    "./jsx-dev-runtime": {
+      "types": "./src/jsx-runtime/index.ts",
+      "default": "./src/jsx-runtime/index.ts"
+    },
+    "./store": {
+      "types": "./src/store/index.ts",
+      "default": "./src/store/index.ts"
+    },
+    "./devtools": {
+      "types": "./src/devtools/index.ts",
+      "default": "./src/devtools/index.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p .",
+    "dev": "tsc -p . --watch"
+  },
+  "peerDependencies": {
+    "@carbon/runtime": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "^5.4.0"
+  }
+}

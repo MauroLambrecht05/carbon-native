@@ -1,0 +1,91 @@
+# =============================================================================
+# Cargo.toml — manifest for the `my-plugin` nova plugin.
+#
+# Identity model:
+#   [package].name  ─┐
+#                    ├── must agree, and in practice all three are the
+#   folder on disk  ─┤   same string. The #[nova::plugin] macro reads
+#                    │   env!("CARGO_PKG_NAME") at compile time, so the
+#   plugin id (IPC) ─┘   id is *derived* — never typed twice.
+#
+# Plugin-specific config lives under [package.metadata.nova]. The engine's
+# CLI reads it; Cargo ignores it. Anything here is consumed at host-build
+# time by `nova plugin scan` to build the host's plugin index.
+# =============================================================================
+
+[package]
+name         = "my-plugin"            # → plugin id, derived everywhere else
+version      = "0.1.0"
+edition      = "2021"
+rust-version = "1.75"
+license      = "MIT OR Apache-2.0"
+authors      = ["Your Name <you@example.com>"]
+description  = "A nova plugin"
+repository   = ""
+
+[lib]
+# Plugins link statically into the host binary by default. `cdylib` is added
+# behind the `dylib` feature for tooling that loads plugins dynamically
+# (e.g. `nova plugin inspect`).
+crate-type = ["rlib"]
+
+[features]
+default = ["widgets"]                 # most plugins will want widgets — opt out
+                                      # by removing it on a stripped build.
+widgets = []                          # gates the `widgets` extension point
+                                      # along with its skia dependency
+dylib   = []                          # see crate-type note above
+
+[dependencies]
+nova         = { version = "0.1", features = ["plugin"] }
+serde        = { version = "1", features = ["derive"] }
+serde_json   = "1"
+thiserror    = "1"
+tokio        = { version = "1", features = ["sync", "macros", "rt"] }
+tracing      = "0.1"
+
+# Skia binding only pulled in if the widgets extension is enabled.
+[target.'cfg(feature = "widgets")'.dependencies]
+nova-skia    = { version = "0.1" }
+
+# Platform-specific deps. Each cfg-gate is the *only* place this plugin
+# branches on `target_os`.
+[target.'cfg(target_os = "linux")'.dependencies]
+[target.'cfg(target_os = "macos")'.dependencies]
+[target.'cfg(target_os = "windows")'.dependencies]
+
+[dev-dependencies]
+nova         = { version = "0.1", features = ["plugin", "test-harness"] }
+tokio        = { version = "1", features = ["macros", "rt", "test-util"] }
+
+# -----------------------------------------------------------------------------
+# Engine-specific metadata. Read by the nova CLI at host-build time.
+# -----------------------------------------------------------------------------
+[package.metadata.nova]
+# Engine compatibility. Host's nova version must satisfy this.
+engine-version = "^0.1"
+
+# Plugin ABI version. Bumped when the engine's extension trait surface
+# changes in a breaking way — older plugins refuse to load.
+abi = 1
+
+# Platforms this plugin claims to support. The CLI uses this to gate builds;
+# the engine refuses to load on unsupported targets at runtime.
+[package.metadata.nova.platforms]
+linux   = true
+macos   = true
+windows = true
+ios     = false
+android = false
+
+# Permission set index. The engine merges every file listed here into the
+# capability table at host-build time.
+[package.metadata.nova.permissions]
+default = "permissions/default.toml"
+sets    = ["permissions/default.toml", "permissions/allow-all.toml"]
+
+# Asset directories bundled into the host binary at build time. Anything
+# referenced from a Theme or Widget should live under one of these roots.
+[package.metadata.nova.assets]
+themes  = "assets/themes"
+icons   = "assets/icons"

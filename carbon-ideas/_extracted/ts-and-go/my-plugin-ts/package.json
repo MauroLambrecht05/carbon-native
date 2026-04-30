@@ -1,0 +1,53 @@
+{
+  "name": "my-plugin",
+  "version": "0.1.0",
+  "description": "my-plugin — a nova plugin",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "permissions",
+    "assets",
+    "README.md"
+  ],
+  "scripts": {
+    "prebuild": "node scripts/check-identity.mjs",
+    "build": "tsc",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "clean": "rm -rf dist"
+  },
+  "peerDependencies": {
+    "@nova/sdk": "^0.1.0"
+  },
+  "devDependencies": {
+    "@nova/sdk": "^0.1.0",
+    "@nova/testing": "^0.1.0",
+    "@types/node": "^20.0.0",
+    "typescript": "^5.4.0",
+    "vitest": "^1.4.0"
+  },
+  "nova": {
+    "engineVersion": "^0.1",
+    "abi": 1,
+    "platforms": ["linux", "macos", "windows"],
+    "permissions": {
+      "default": "permissions/default.toml",
+      "sets": [
+        "permissions/default.toml",
+        "permissions/allow-all.toml"
+      ]
+    },
+    "assets": {
+      "themes": "assets/themes",
+      "icons": "assets/icons"
+    }
+  }
+}

@@ -1,0 +1,26 @@
+[package]
+name = "carbon-core"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "carbon-native shared core: carbon.toml parser, IPC envelope, rquickjs shell with capability-bound host imports"
+
+[lib]
+name = "carbon_core"
+path = "src/lib.rs"
+
+[dependencies]
+# Shell JS engine — same version + features used by all backends.
+rquickjs = { version = "0.9", default-features = false, features = ["loader", "macro", "parallel"] }
+
+# Serialization (carbon.toml + IPC payloads).
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+
+# Globs for capability allow-lists.
+globset = "0.4"
+
+# Errors + logging — used by host imports.
+anyhow = "1"
+tracing = "0.1"

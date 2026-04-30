@@ -1,0 +1,115 @@
+[package]
+name = "carbon-mini"
+version = "0.2.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "carbon-mini v2: webview-less desktop runtime — tiny-skia paint, fontdue text, Taffy layout, Solid via rquickjs"
+
+[[bin]]
+name = "carbon-mini"
+path = "src/main.rs"
+
+[dependencies]
+tao = { version = "0.30", default-features = false, features = ["rwh_06"] }
+tiny-skia = { version = "0.11", default-features = false, features = ["std", "simd"] }
+fontdue = { version = "0.9", default-features = false, features = ["std"] }
+taffy = { version = "0.7", default-features = false, features = ["std", "flexbox", "taffy_tree"] }
+softbuffer = { version = "0.4", default-features = false }
+rquickjs = { version = "0.9", default-features = false, features = ["loader", "classes", "macro"] }
+# Phase 3 — Rust-native three.js math classes (Vector3, Matrix4, Quaternion,
+# Box3, Frustum, Color). The bundle opts in via `globalThis.__cm_register_math()`
+# so UI-only apps that never construct a Vector3 don't pay the prototype-
+# allocation cost. The crate itself is `path = "../../packages/carbon-fast-math"`,
+# so it's just compiled in — no extra dylib, no extra linker steps.
+carbon-fast-math = { path = "../../packages/carbon-fast-math" }
+# carbon-image — opt-in image loading. Only linked when [runtime] image = true
+# in carbon.toml. When image is disabled, the dep is still compiled but
+# register_image() is never called, so wasm binary sees zero overhead from
+# the image decoders themselves (they're dead-code stripped by lto=fat).
+# Note: default features = no avif (keeps binary small).
+carbon-image = { path = "../../packages/carbon-image" }
+# Web Audio API — opt-in via `[runtime] audio = true` in carbon.toml.
+# When audio is disabled, register_audio is never called so cpal device-open
+# never executes (zero cold-start cost). The crate is compiled in but dead-code
+# stripped by lto=fat.
+carbon-audio = { path = "../../packages/carbon-audio" }
+# Plugin loader — carbon-core provides the [plugins] config schema, and
+# libloading does the actual cross-platform dlopen / GetProcAddress dance.
+# Both deps are tiny: carbon-core's plugin parsing is just a few hundred
+# bytes of code (toml is already pulled in via existing config consumers
+# but here we re-parse carbon.toml ourselves for the [plugins] section
+# only — so we avoid linking the entire core shell), and libloading 0.8
+# is ~50 KB after lto=fat.
+carbon-core = { path = "../core" }
+libloading = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = { version = "0.8", default-features = false, features = ["parse"] }
+anyhow = { version = "1", default-features = false, features = ["std"] }
+# lz4_flex: pure-Rust LZ4. Decompresses ~4 GB/s, compression ratio ~2× worse
+# than zstd but adds ~50 KB to the binary instead of zstd's ~420 KB. For our
+# 36 KB bundles the disk-size delta is small, but the runtime binary delta
+# is huge. lz4 wins.
+# Used to compress pre-compiled QuickJS bytecode when the user opts in via
+# carbon.toml [runtime] bytecode = true.
+lz4_flex = { version = "0.11", default-features = false, features = ["safe-decode", "safe-encode", "std"] }
+# Polling-based bundle file watcher used only with --dev. Avoids adding the
+# `notify` crate (which pulls in fsevent/inotify/ReadDirectoryChangesW backends
+# and ~10 transitive deps) — for HMR a 100 ms mtime poll is plenty responsive
+# and adds zero cold-start cost (the watcher thread only spawns when --dev is
+# passed).
+
+# wgpu — Phase 1 GPU canvas foundation.
+# We use `default-features = false` and explicitly select the smallest viable
+# feature set for Windows-host today:
+#   - `dx12`            — D3D12 backend. The only Windows backend we need.
+#                         Skip `vulkan` (vk-loader + ash deps), `gles` (glow +
+#                         egl), and `metal` (mac-only). Saves several MB.
+#   - `wgsl`            — WGSL parser/validator. Phase 1 only uses LoadOp::Clear
+#                         (no shader needed), but Phase 2 will need WGSL and
+#                         pulling it in now keeps the binary measurement
+#                         honest for what the GPU pipeline will ship as.
+#   - `static-dxc`      — NOT enabled. wgpu falls back to FXC (built into
+#                         Windows) which is fine for our shader complexity.
+#                         dxc would add ~3 MB.
+# We do NOT enable:
+#   - `webgl`, `webgpu` (browser backends, not relevant)
+#   - `naga-ir`, `glsl`, `spirv` (alternate shader frontends)
+#   - `trace`, `replay` (debug-only, large)
+#   - `serde`, `strict_asserts` (not used)
+# Lazy-init: the wgpu instance/adapter/device aren't created until the FIRST
+# <canvas> element is constructed at runtime. UI-only apps that never render
+# a canvas pay zero wgpu cold-start cost (the code is in the binary but
+# never executed).
+#
+# Pinned to 27 (not 29) because wgpu 29.0.1's wgpu-hal directly depends on
+# windows-rs 0.62 while the transitive gpu-allocator 0.28 (latest) still
+# requires windows-rs 0.58, so building wgpu 29 fails with E0308 mismatched
+# types in dx12 suballocation. wgpu 27.0.1 has both crates pinned to
+# compatible windows-rs versions. Re-evaluate when gpu-allocator >= 0.29
+# ships or wgpu publishes a 29.0.2 that bumps it.
+wgpu = { version = "27", default-features = false, features = ["dx12", "wgsl"] }
+# `pollster` — a tiny (no deps) executor used to block_on wgpu's async
+# adapter/device requests during lazy init. We could use raw futures with
+# noop wakers but pollster is 50 LOC and bullet-proof.
+pollster = "0.4"
+# `bytemuck` — used to safely transmute the readback bytes into the
+# &[u8] slices we hand to tiny-skia for blitting. wgpu already depends on
+# it transitively so this is a free dep at the binary level.
+bytemuck = "1"
+
+# NOTE: previous build-time font subsetter (subsetter + ttf-parser) was removed —
+# typst's `subsetter` crate is PDF-focused and remaps glyph IDs without
+# rewriting the cmap, which broke fontdue's codepoint→glyph lookup. We now
+# ship a pre-built ASCII-printable subset of Roboto (`assets/Roboto-Regular-Latin.ttf`)
+# generated once by `scripts/subset-roboto.mjs` using harfbuzz's hb-subset
+# (via the npm `subset-font` wrapper). cmap is preserved correctly there.
+
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+strip = "symbols"
+panic = "abort"
+debug = false
+incremental = false

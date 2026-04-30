@@ -1,0 +1,19 @@
+{
+  "name": "carbon-audio",
+  "version": "0.1.0",
+  "description": "Web Audio API-shaped JS bindings for carbon. Backed by cpal + symphonia in Rust on the mini and term backends; on webview2 the binding is a no-op (apps use the host browser's native Web Audio).",
+  "type": "module",
+  "main": "./src/index.js",
+  "types": "./types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "default": "./src/index.js"
+    }
+  },
+  "files": [
+    "src",
+    "types",
+    "README.md"
+  ]
+}

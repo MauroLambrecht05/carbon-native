@@ -1,0 +1,20 @@
+{
+  "name": "carbon-term-counter",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "carbon-term-runtime": "file:../../packages/carbon-term-runtime",
+    "solid-js": "^1.9.0"
+  },
+  "devDependencies": {
+    "carbon-vite-plugin-ink-shim": "file:../../packages/carbon-vite-plugin-ink-shim",
+    "vite": "^5.4.0",
+    "vite-plugin-solid": "^2.10.0",
+    "typescript": "^5.6.0"
+  },
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite build --watch"
+  }
+}
