@@ -19,9 +19,21 @@ export interface CarbonConfig {
      * the parse savings. Worth turning on for ≥50 KB bundles. */
     bytecode: boolean;
   };
+  // Updater configuration
+  updater?: {
+    enabled: boolean;
+    pubkey: string;
+    url: string;
+    channel: string;
+    crash_threshold: number;
+  };
   // Other sections (window, capabilities, plugins) are passed through but
   // consumed by the runtime, not the CLI.
   raw: Record<string, unknown>;
+}
+
+export async function loadConfig(projectDir: string = "."): Promise<CarbonConfig> {
+  return loadCarbonConfig(projectDir);
 }
 
 export function loadCarbonConfig(projectDir: string): CarbonConfig {
@@ -51,6 +63,14 @@ export function loadCarbonConfig(projectDir: string): CarbonConfig {
   }
   const bytecode = Boolean(parsed.runtime?.bytecode ?? false);
 
+  const updater = parsed.updater ? {
+    enabled: parsed.updater.enabled ?? true,
+    pubkey: parsed.updater.pubkey ?? "",
+    url: parsed.updater.url ?? "",
+    channel: parsed.updater.channel ?? "stable",
+    crash_threshold: parsed.updater.crash_threshold ?? 3,
+  } : undefined;
+
   return {
     app: {
       name: app.name,
@@ -59,6 +79,7 @@ export function loadCarbonConfig(projectDir: string): CarbonConfig {
       dev_url: app.dev_url,
     },
     runtime: { backend, bytecode },
+    updater,
     raw: parsed,
   };
 }

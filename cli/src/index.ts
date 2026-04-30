@@ -21,6 +21,10 @@ ${c.bold("Commands:")}
   ${c.cyan("dev")}       Watch source, auto-rebuild + auto-relaunch on change
   ${c.cyan("plugin")}    Manage native plugins (new / build / install / list / info)
   ${c.cyan("create")}    Deprecated alias of init
+  ${c.cyan("signer")}    Ed25519 signing and key management
+  ${c.cyan("bundle")}    Create OS-specific installers
+  ${c.cyan("publish")}   Manage app releases and updates
+  ${c.cyan("doctor")}    Check toolchain dependencies
 
 ${c.bold("Options:")}
   ${c.dim("-r, --runtime <name>")}    Override the carbon.toml [runtime] backend
@@ -31,6 +35,10 @@ ${c.bold("Examples:")}
   ${c.dim("$")} cd examples/hello && carbon run
   ${c.dim("$")} carbon run --runtime mini
   ${c.dim("$")} carbon build ./path/to/app
+  ${c.dim("$")} carbon signer generate --name myapp
+  ${c.dim("$")} carbon bundle --target nsis
+  ${c.dim("$")} carbon publish app --version 1.0.0
+  ${c.dim("$")} carbon doctor
 `;
 
 function printHelp() {
@@ -65,6 +73,22 @@ async function main(argv: string[]): Promise<number> {
     case "plugin": {
       const { pluginCommand } = await import("./commands/plugin.ts");
       return await pluginCommand(rest);
+    }
+    case "signer": {
+      const { signerCommand } = await import("./commands/signer.ts");
+      return await signerCommand(rest);
+    }
+    case "bundle": {
+      const { bundleCommand } = await import("./commands/bundle.ts");
+      return await bundleCommand(rest);
+    }
+    case "publish": {
+      const { publishCommand } = await import("./commands/publish.ts");
+      return await publishCommand(rest);
+    }
+    case "doctor": {
+      const { doctorCommand } = await import("./commands/doctor.ts");
+      return await doctorCommand(rest);
     }
     case undefined:
     case "help":

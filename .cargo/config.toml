@@ -1,0 +1,7 @@
+[build]
+rustflags = [
+  "--remap-path-prefix=C:\\Users\\mauro\\desktop\\electrobun-bench\\carbon-native=carbon-native",
+]
+
+[env]
+CARGO_INCREMENTAL = "0"

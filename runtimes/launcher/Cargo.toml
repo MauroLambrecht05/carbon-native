@@ -1,0 +1,16 @@
+[package]
+name = "launcher"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Minimal launcher stub with crash-counter A/B state machine"
+
+[[bin]]
+name = "launcher"
+path = "src/main.rs"
+
+[dependencies]
+toml = "0.8"
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+uuid = { version = "1", features = ["v4"] }

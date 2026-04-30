@@ -86,6 +86,9 @@ wgpu = { version = "27", default-features = false, features = ["dx12", "wgsl"], 
 pollster = { version = "0.4", optional = true }
 # `bytemuck` — used to safely transmute the readback bytes. Optional with wgpu.
 bytemuck = { version = "1", optional = true }
+# carbon-updater — A/B partition state machine and manifest verification (OPTIONAL via 'updater' feature).
+# When enabled, integrates self-update capability with crash-counter rollback logic.
+carbon-updater = { path = "../../packages/carbon-updater", optional = true }
 
 # NOTE: previous build-time font subsetter (subsetter + ttf-parser) was removed —
 # typst's `subsetter` crate is PDF-focused and remaps glyph IDs without
@@ -107,6 +110,9 @@ audio = ["carbon-audio"]
 # Profiling. Optional Tracy zones for frame-level performance analysis.
 # Zero overhead when disabled. Enable for development/benchmarking.
 profiling = ["tracy-client"]
+# Self-update support. A/B partition state machine with crash-counter rollback.
+# When enabled, runtime can fetch and apply updates atomically.
+updater = ["carbon-updater"]
 # Default features (empty for now — all optional for Phase 1A)
 default = []
 
