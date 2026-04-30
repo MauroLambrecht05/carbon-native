@@ -182,7 +182,7 @@ impl Scene {
 
     /// Build a fresh taffy tree from the current node graph and compute layout
     /// at the given window size. Stores computed layouts back on each node.
-    pub fn compute_layout(&mut self, w: f32, h: f32) {
+    pub fn compute_layout(&mut self, w: f32, h: f32, te: &mut crate::text::TextEngine) {
         if self.nodes.is_empty() || self.root == 0 || !self.nodes.contains_key(&self.root) {
             return;
         }
@@ -190,7 +190,7 @@ impl Scene {
         for n in self.nodes.values_mut() {
             n.taffy_id = None;
         }
-        let root_taffy = self.build_taffy(self.root);
+        let root_taffy = self.build_taffy(self.root, te);
         if let Some(tid) = root_taffy {
             let _ = self.taffy.compute_layout(
                 tid,
@@ -204,16 +204,16 @@ impl Scene {
         self.dirty = false;
     }
 
-    fn build_taffy(&mut self, id: u32) -> Option<TaffyNodeId> {
+    fn build_taffy(&mut self, id: u32, te: &mut crate::text::TextEngine) -> Option<TaffyNodeId> {
         let (children_ids, style) = {
             let n = self.nodes.get(&id)?;
-            let style = props_to_style(&n.props, matches!(n.kind, NodeKind::Text));
+            let style = props_to_style(&n.props, matches!(n.kind, NodeKind::Text), te);
             (n.children.clone(), style)
         };
 
         let mut child_taffy_ids = Vec::with_capacity(children_ids.len());
         for cid in &children_ids {
-            if let Some(t) = self.build_taffy(*cid) {
+            if let Some(t) = self.build_taffy(*cid, te) {
                 child_taffy_ids.push(t);
             }
         }
@@ -307,7 +307,7 @@ fn parse_f32(v: &serde_json::Value) -> Option<f32> {
     }
 }
 
-fn props_to_style(props: &PaintProps, is_text: bool) -> Style {
+fn props_to_style(props: &PaintProps, is_text: bool, te: &mut crate::text::TextEngine) -> Style {
     let mut style = Style::default();
     style.display = Display::Flex;
     if let Some(dir) = &props.flex_direction {
@@ -361,12 +361,14 @@ fn props_to_style(props: &PaintProps, is_text: bool) -> Style {
     }
     if is_text {
         if let Some(text) = &props.text {
-            // Approximate text intrinsic size: width = chars * font_size * 0.55, height = line height.
             let fs = props.font_size.unwrap_or(14.0);
-            let approx_w = (text.chars().count() as f32) * fs * 0.55;
-            let approx_h = fs * 1.3;
-            style.size.width = Dimension::Length(approx_w);
-            style.size.height = Dimension::Length(approx_h);
+            let (mw, mh) = te.measure(text, fs);
+            if props.width.is_none() {
+                style.size.width = Dimension::Length(mw);
+            }
+            if props.height.is_none() {
+                style.size.height = Dimension::Length(mh);
+            }
         }
     }
     style
