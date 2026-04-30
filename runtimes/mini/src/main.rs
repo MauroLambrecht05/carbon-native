@@ -53,11 +53,10 @@ mod gpu;
 mod host_exports;
 mod plugin_loader;
 
-// carbon-image: opt-in image loading. Activated when the env var
-// CARBON_IMAGE_PATHS is set (comma-separated glob allowlist) or when
-// CARBON_IMAGE=1 is set with an empty allowlist (loads everything — dev only).
-// In production, the CLI reads [runtime] image and [app.capabilities] image.read
-// from carbon.toml and passes them to the runtime via env vars.
+// carbon-image: opt-in image loading (DISABLED in Phase 1A to save 0.8 MB).
+// When enabled, activated when the env var CARBON_IMAGE_PATHS is set
+// (comma-separated glob allowlist) or CARBON_IMAGE=1 (dev mode).
+#[cfg(feature = "image")]
 fn maybe_register_image(
     js_ctx: &rquickjs::Context,
     project_dir: &std::path::Path,
@@ -101,7 +100,18 @@ fn maybe_register_image(
     Ok(())
 }
 
-/// Register Web Audio API globals if enabled via env or carbon.toml.
+#[cfg(not(feature = "image"))]
+fn maybe_register_image(
+    _js_ctx: &rquickjs::Context,
+    _project_dir: &std::path::Path,
+) -> anyhow::Result<()> {
+    // Image feature disabled; no-op.
+    Ok(())
+}
+
+/// Register Web Audio API globals (DISABLED in Phase 1A to save 0.4 MB).
+/// When enabled, only if env var or carbon.toml enables it.
+#[cfg(feature = "audio")]
 fn maybe_register_audio(
     js_ctx: &rquickjs::Context,
     project_dir: &std::path::Path,
@@ -124,6 +134,15 @@ fn maybe_register_audio(
     if std::env::var_os("CARBON_MINI_TIMING").is_some() {
         eprintln!("[carbon-mini] Web Audio API registered");
     }
+    Ok(())
+}
+
+#[cfg(not(feature = "audio"))]
+fn maybe_register_audio(
+    _js_ctx: &rquickjs::Context,
+    _project_dir: &std::path::Path,
+) -> anyhow::Result<()> {
+    // Audio feature disabled; no-op.
     Ok(())
 }
 

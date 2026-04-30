@@ -22,17 +22,15 @@ rquickjs = { version = "0.9", default-features = false, features = ["loader", "c
 # allocation cost. The crate itself is `path = "../../packages/carbon-fast-math"`,
 # so it's just compiled in — no extra dylib, no extra linker steps.
 carbon-fast-math = { path = "../../packages/carbon-fast-math" }
-# carbon-image — opt-in image loading. Only linked when [runtime] image = true
-# in carbon.toml. When image is disabled, the dep is still compiled but
-# register_image() is never called, so wasm binary sees zero overhead from
-# the image decoders themselves (they're dead-code stripped by lto=fat).
+# carbon-image — opt-in image loading (OPTIONAL via 'image' feature).
+# Phase 1A disables this to extract ~0.8 MB image decoders.
+# When enabled, still gated by CARBON_IMAGE_PATHS env var or carbon.toml.
 # Note: default features = no avif (keeps binary small).
-carbon-image = { path = "../../packages/carbon-image" }
-# Web Audio API — opt-in via `[runtime] audio = true` in carbon.toml.
-# When audio is disabled, register_audio is never called so cpal device-open
-# never executes (zero cold-start cost). The crate is compiled in but dead-code
-# stripped by lto=fat.
-carbon-audio = { path = "../../packages/carbon-audio" }
+carbon-image = { path = "../../packages/carbon-image", optional = true }
+# Web Audio API — opt-in (OPTIONAL via 'audio' feature).
+# Phase 1A disables this to extract ~0.4 MB (cpal + bindings).
+# When enabled, gated by env var or carbon.toml [runtime] audio = true.
+carbon-audio = { path = "../../packages/carbon-audio", optional = true }
 # Plugin loader — carbon-core provides the [plugins] config schema, and
 # libloading does the actual cross-platform dlopen / GetProcAddress dance.
 # Both deps are tiny: carbon-core's plugin parsing is just a few hundred
@@ -95,7 +93,13 @@ bytemuck = { version = "1", optional = true }
 # GPU canvas support. Phase 1A disables this to extract 2.5 MB.
 # Phase 2: migrates to carbon-canvas plugin with dynamic loading.
 gpu = ["wgpu", "pollster", "bytemuck"]
-# Default features (empty for now — gpu is explicitly disabled in Phase 1A)
+# Image loading. Phase 1A disables this to extract 0.8 MB.
+# Phase 2: migrates to carbon-image plugin with dynamic loading.
+image = ["carbon-image"]
+# Audio support. Phase 1A disables this to extract 0.4 MB.
+# Phase 2: migrates to carbon-audio plugin with dynamic loading.
+audio = ["carbon-audio"]
+# Default features (empty for now — all optional for Phase 1A)
 default = []
 
 [profile.release]
