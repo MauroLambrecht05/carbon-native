@@ -59,44 +59,30 @@ lz4_flex = { version = "0.11", default-features = false, features = ["safe-decod
 # and adds zero cold-start cost (the watcher thread only spawns when --dev is
 # passed).
 
-# wgpu — Phase 1 GPU canvas foundation.
-# We use `default-features = false` and explicitly select the smallest viable
-# feature set for Windows-host today:
+# wgpu — Phase 1 GPU canvas foundation (OPTIONAL via 'gpu' feature).
+# Phase 1A disables 'gpu' feature to cut 2.5 MB from kernel.
+# Phase 2: wgpu moves to carbon-canvas plugin with dynamic loading.
+# When disabled, canvas host imports become no-ops.
+#
+# If enabled, we use `default-features = false` and explicitly select the smallest viable
+# feature set for Windows-host:
 #   - `dx12`            — D3D12 backend. The only Windows backend we need.
 #                         Skip `vulkan` (vk-loader + ash deps), `gles` (glow +
 #                         egl), and `metal` (mac-only). Saves several MB.
 #   - `wgsl`            — WGSL parser/validator. Phase 1 only uses LoadOp::Clear
 #                         (no shader needed), but Phase 2 will need WGSL and
-#                         pulling it in now keeps the binary measurement
-#                         honest for what the GPU pipeline will ship as.
-#   - `static-dxc`      — NOT enabled. wgpu falls back to FXC (built into
-#                         Windows) which is fine for our shader complexity.
-#                         dxc would add ~3 MB.
-# We do NOT enable:
-#   - `webgl`, `webgpu` (browser backends, not relevant)
-#   - `naga-ir`, `glsl`, `spirv` (alternate shader frontends)
-#   - `trace`, `replay` (debug-only, large)
-#   - `serde`, `strict_asserts` (not used)
+#                         pulling it in now keeps the binary measurement honest.
 # Lazy-init: the wgpu instance/adapter/device aren't created until the FIRST
-# <canvas> element is constructed at runtime. UI-only apps that never render
-# a canvas pay zero wgpu cold-start cost (the code is in the binary but
-# never executed).
+# <canvas> element is constructed at runtime.
 #
 # Pinned to 27 (not 29) because wgpu 29.0.1's wgpu-hal directly depends on
 # windows-rs 0.62 while the transitive gpu-allocator 0.28 (latest) still
-# requires windows-rs 0.58, so building wgpu 29 fails with E0308 mismatched
-# types in dx12 suballocation. wgpu 27.0.1 has both crates pinned to
-# compatible windows-rs versions. Re-evaluate when gpu-allocator >= 0.29
-# ships or wgpu publishes a 29.0.2 that bumps it.
-wgpu = { version = "27", default-features = false, features = ["dx12", "wgsl"] }
-# `pollster` — a tiny (no deps) executor used to block_on wgpu's async
-# adapter/device requests during lazy init. We could use raw futures with
-# noop wakers but pollster is 50 LOC and bullet-proof.
-pollster = "0.4"
-# `bytemuck` — used to safely transmute the readback bytes into the
-# &[u8] slices we hand to tiny-skia for blitting. wgpu already depends on
-# it transitively so this is a free dep at the binary level.
-bytemuck = "1"
+# requires windows-rs 0.58. Re-evaluate when gpu-allocator >= 0.29 ships.
+wgpu = { version = "27", default-features = false, features = ["dx12", "wgsl"], optional = true }
+# `pollster` — a tiny (no deps) executor used to block_on wgpu's async requests.
+pollster = { version = "0.4", optional = true }
+# `bytemuck` — used to safely transmute the readback bytes. Optional with wgpu.
+bytemuck = { version = "1", optional = true }
 
 # NOTE: previous build-time font subsetter (subsetter + ttf-parser) was removed —
 # typst's `subsetter` crate is PDF-focused and remaps glyph IDs without
@@ -104,6 +90,13 @@ bytemuck = "1"
 # ship a pre-built ASCII-printable subset of Roboto (`assets/Roboto-Regular-Latin.ttf`)
 # generated once by `scripts/subset-roboto.mjs` using harfbuzz's hb-subset
 # (via the npm `subset-font` wrapper). cmap is preserved correctly there.
+
+[features]
+# GPU canvas support. Phase 1A disables this to extract 2.5 MB.
+# Phase 2: migrates to carbon-canvas plugin with dynamic loading.
+gpu = ["wgpu", "pollster", "bytemuck"]
+# Default features (empty for now — gpu is explicitly disabled in Phase 1A)
+default = []
 
 [profile.release]
 opt-level = "z"

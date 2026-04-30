@@ -35,10 +35,15 @@ use scene::{PaintProps, Scene};
 
 mod text;
 
+#[cfg(feature = "gpu")]
 mod material;
+#[cfg(feature = "gpu")]
 mod geometry;
+#[cfg(feature = "gpu")]
 mod uniforms;
+#[cfg(feature = "gpu")]
 mod executor;
+#[cfg(feature = "gpu")]
 mod gpu;
 
 // Plugin loader infrastructure (Carbon plugin C ABI v1). Wired alongside the
@@ -854,6 +859,7 @@ fn main() -> Result<()> {
 }
 
 mod paint {
+    #[cfg(feature = "gpu")]
     use super::gpu;
     use super::scene::{NodeKind, Scene};
     use super::text::TextEngine;
@@ -1007,6 +1013,8 @@ mod paint {
         // GPU canvas: read back from the offscreen wgpu texture and
         // blit into the pixmap at our layout box. Skipped if the node
         // never registered a canvas_id (lazy <canvas> not yet mounted).
+        // DISABLED: Phase 1A removes GPU feature to eliminate 2.5 MB wgpu dependency.
+        #[cfg(feature = "gpu")]
         if let NodeKind::Canvas = node.kind {
             if let Some(canvas_id) = node.props.canvas_id {
                 let pt_canvas = Instant::now();
@@ -1313,96 +1321,101 @@ fn register_host_imports(
                 .map_err(|e| anyhow!("set __cm_request_paint: {e}"))?;
         }
 
-        // ─── GPU canvas host imports (Phase 1) ──────────────────────────
-        // Lazy: the GPU device is only created on the FIRST __carbon_canvas_create
-        // call. UI-only apps that never instantiate a <canvas> never trigger
-        // wgpu init, so cold-start is unchanged. See gpu.rs.
-
-        // __carbon_canvas_create(width, height) -> id
+        // ─── GPU canvas host imports (Phase 1 — OPTIONAL via 'gpu' feature) ───────
+        // Phase 1A disables GPU feature to eliminate 2.5 MB wgpu dependency.
+        // Phase 2: migrates to carbon-canvas plugin with dynamic loading.
+        #[cfg(feature = "gpu")]
         {
-            let f = Function::new(
-                ctx.clone(),
-                move |w: i64, h: i64| -> Result<i64, rquickjs::Error> {
-                    match gpu::create_surface(w.max(1) as u32, h.max(1) as u32) {
-                        Ok(id) => Ok(id as i64),
-                        Err(e) => {
-                            eprintln!("[carbon-mini] canvas create failed: {e:#}");
-                            Ok(0) // 0 = invalid id; JS-side checks for this
+            // Lazy: the GPU device is only created on the FIRST __carbon_canvas_create
+            // call. UI-only apps that never instantiate a <canvas> never trigger
+            // wgpu init, so cold-start is unchanged. See gpu.rs.
+
+            // __carbon_canvas_create(width, height) -> id
+            {
+                let f = Function::new(
+                    ctx.clone(),
+                    move |w: i64, h: i64| -> Result<i64, rquickjs::Error> {
+                        match gpu::create_surface(w.max(1) as u32, h.max(1) as u32) {
+                            Ok(id) => Ok(id as i64),
+                            Err(e) => {
+                                eprintln!("[carbon-mini] canvas create failed: {e:#}");
+                                Ok(0) // 0 = invalid id; JS-side checks for this
+                            }
                         }
-                    }
-                },
-            )
-            .map_err(|e| anyhow!("canvas_create: {e}"))?;
-            global
-                .set("__carbon_canvas_create", f)
-                .map_err(|e| anyhow!("set __carbon_canvas_create: {e}"))?;
-        }
+                    },
+                )
+                .map_err(|e| anyhow!("canvas_create: {e}"))?;
+                global
+                    .set("__carbon_canvas_create", f)
+                    .map_err(|e| anyhow!("set __carbon_canvas_create: {e}"))?;
+            }
 
-        // __carbon_canvas_resize(id, width, height)
-        {
-            let f = Function::new(
-                ctx.clone(),
-                move |id: i64, w: i64, h: i64| -> Result<(), rquickjs::Error> {
-                    let _ = gpu::resize_surface(id as u32, w.max(1) as u32, h.max(1) as u32);
-                    Ok(())
-                },
-            )
-            .map_err(|e| anyhow!("canvas_resize: {e}"))?;
-            global
-                .set("__carbon_canvas_resize", f)
-                .map_err(|e| anyhow!("set __carbon_canvas_resize: {e}"))?;
-        }
+            // __carbon_canvas_resize(id, width, height)
+            {
+                let f = Function::new(
+                    ctx.clone(),
+                    move |id: i64, w: i64, h: i64| -> Result<(), rquickjs::Error> {
+                        let _ = gpu::resize_surface(id as u32, w.max(1) as u32, h.max(1) as u32);
+                        Ok(())
+                    },
+                )
+                .map_err(|e| anyhow!("canvas_resize: {e}"))?;
+                global
+                    .set("__carbon_canvas_resize", f)
+                    .map_err(|e| anyhow!("set __canvas_resize: {e}"))?;
+            }
 
-        // __carbon_canvas_clear(id, r, g, b, a)
-        {
-            let proxy = proxy.clone();
-            let f = Function::new(
-                ctx.clone(),
-                move |id: i64, r: f64, g: f64, b: f64, a: f64| -> Result<(), rquickjs::Error> {
-                    let _ = gpu::clear_surface(id as u32, r as f32, g as f32, b as f32, a as f32);
-                    let _ = proxy.send_event(UserEvent::RequestPaint);
-                    Ok(())
-                },
-            )
-            .map_err(|e| anyhow!("canvas_clear: {e}"))?;
-            global
-                .set("__carbon_canvas_clear", f)
-                .map_err(|e| anyhow!("set __carbon_canvas_clear: {e}"))?;
-        }
+            // __carbon_canvas_clear(id, r, g, b, a)
+            {
+                let proxy = proxy.clone();
+                let f = Function::new(
+                    ctx.clone(),
+                    move |id: i64, r: f64, g: f64, b: f64, a: f64| -> Result<(), rquickjs::Error> {
+                        let _ = gpu::clear_surface(id as u32, r as f32, g as f32, b as f32, a as f32);
+                        let _ = proxy.send_event(UserEvent::RequestPaint);
+                        Ok(())
+                    },
+                )
+                .map_err(|e| anyhow!("canvas_clear: {e}"))?;
+                global
+                    .set("__carbon_canvas_clear", f)
+                    .map_err(|e| anyhow!("set __carbon_canvas_clear: {e}"))?;
+            }
 
-        // __carbon_canvas_destroy(id)
-        {
-            let f = Function::new(
-                ctx.clone(),
-                move |id: i64| -> Result<(), rquickjs::Error> {
-                    gpu::destroy_surface(id as u32);
-                    Ok(())
-                },
-            )
-            .map_err(|e| anyhow!("canvas_destroy: {e}"))?;
-            global
-                .set("__carbon_canvas_destroy", f)
-                .map_err(|e| anyhow!("set __carbon_canvas_destroy: {e}"))?;
-        }
+            // __carbon_canvas_destroy(id)
+            {
+                let f = Function::new(
+                    ctx.clone(),
+                    move |id: i64| -> Result<(), rquickjs::Error> {
+                        gpu::destroy_surface(id as u32);
+                        Ok(())
+                    },
+                )
+                .map_err(|e| anyhow!("canvas_destroy: {e}"))?;
+                global
+                    .set("__carbon_canvas_destroy", f)
+                    .map_err(|e| anyhow!("set __carbon_canvas_destroy: {e}"))?;
+            }
 
-        // __carbon_canvas_execute_commands(id, jsonString) — Phase 1.5δ entry
-        // point. Parses the command list and runs it against the surface's
-        // executor (lazy-init on first call). Errors are logged in Rust;
-        // we return silently so a malformed command never crashes JS.
-        {
-            let proxy = proxy.clone();
-            let f = Function::new(
-                ctx.clone(),
-                move |id: i64, json: String| -> Result<(), rquickjs::Error> {
-                    gpu::execute_commands_json(id as u32, &json);
-                    let _ = proxy.send_event(UserEvent::RequestPaint);
-                    Ok(())
-                },
-            )
-            .map_err(|e| anyhow!("canvas_execute_commands: {e}"))?;
-            global
-                .set("__carbon_canvas_execute_commands", f)
-                .map_err(|e| anyhow!("set __carbon_canvas_execute_commands: {e}"))?;
+            // __carbon_canvas_execute_commands(id, jsonString) — Phase 1.5δ entry
+            // point. Parses the command list and runs it against the surface's
+            // executor (lazy-init on first call). Errors are logged in Rust;
+            // we return silently so a malformed command never crashes JS.
+            {
+                let proxy = proxy.clone();
+                let f = Function::new(
+                    ctx.clone(),
+                    move |id: i64, json: String| -> Result<(), rquickjs::Error> {
+                        gpu::execute_commands_json(id as u32, &json);
+                        let _ = proxy.send_event(UserEvent::RequestPaint);
+                        Ok(())
+                    },
+                )
+                .map_err(|e| anyhow!("canvas_execute_commands: {e}"))?;
+                global
+                    .set("__carbon_canvas_execute_commands", f)
+                    .map_err(|e| anyhow!("set __carbon_canvas_execute_commands: {e}"))?;
+            }
         }
 
         // ─── requestAnimationFrame / cancelAnimationFrame ────────────────
