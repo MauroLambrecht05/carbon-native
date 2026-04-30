@@ -51,6 +51,11 @@ anyhow = { version = "1", default-features = false, features = ["std"] }
 # Used to compress pre-compiled QuickJS bytecode when the user opts in via
 # carbon.toml [runtime] bytecode = true.
 lz4_flex = { version = "0.11", default-features = false, features = ["safe-decode", "safe-encode", "std"] }
+# Tracy profiler — optional profiling zones for frame-level analysis.
+# When enabled, captures timing for: cold-start phases, frame zones (layout/paint/blit),
+# per-phase breakdown. Zero overhead when disabled (feature gate at compile time).
+# Connect with Tracy server: https://github.com/wolfpld/tracy
+tracy-client = { version = "0.17", optional = true }
 # Polling-based bundle file watcher used only with --dev. Avoids adding the
 # `notify` crate (which pulls in fsevent/inotify/ReadDirectoryChangesW backends
 # and ~10 transitive deps) — for HMR a 100 ms mtime poll is plenty responsive
@@ -99,6 +104,9 @@ image = ["carbon-image"]
 # Audio support. Phase 1A disables this to extract 0.4 MB.
 # Phase 2: migrates to carbon-audio plugin with dynamic loading.
 audio = ["carbon-audio"]
+# Profiling. Optional Tracy zones for frame-level performance analysis.
+# Zero overhead when disabled. Enable for development/benchmarking.
+profiling = ["tracy-client"]
 # Default features (empty for now — all optional for Phase 1A)
 default = []
 

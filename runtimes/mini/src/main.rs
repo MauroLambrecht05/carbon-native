@@ -21,6 +21,22 @@ use tao::event::{ElementState, Event, MouseButton, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoop, EventLoopBuilder};
 use tao::window::WindowBuilder;
 
+/// Profiling — optional frame zone markers.
+/// When profiling feature is enabled, emits marker names for external profilers (Tracy, etc).
+/// When disabled, compiles to nothing (zero overhead).
+#[cfg(feature = "profiling")]
+macro_rules! prof_zone {
+    ($name:expr) => {
+        if std::env::var_os("CARBON_MINI_PROFILING").is_some() {
+            eprintln!("[prof-zone-start] {}", $name);
+        }
+    };
+}
+#[cfg(not(feature = "profiling"))]
+macro_rules! prof_zone {
+    ($name:expr) => {};
+}
+
 /// Emit a parseable timing line on stderr for the bench harness to grep.
 /// Only enabled when CARBON_MINI_TIMING=1, so production runs are silent.
 fn timing_log(phase: &str, since: Instant) {
@@ -314,8 +330,10 @@ fn load_and_eval_bundle(js_ctx: &JsContext, path: &PathBuf) -> Result<()> {
 }
 
 fn main() -> Result<()> {
+    prof_zone!("main");
     let t0 = Instant::now();
 
+    prof_zone!("args_resolve");
     let args: Vec<String> = std::env::args().collect();
 
     // Build-time mode: compile a JS bundle to QuickJS bytecode and exit.
@@ -358,6 +376,7 @@ fn main() -> Result<()> {
     let bundle_path = bundle_candidates.iter().find(|p| p.exists()).cloned();
     timing_log("args_resolved", t0);
 
+    prof_zone!("window_init");
     let event_loop: EventLoop<UserEvent> =
         EventLoopBuilder::<UserEvent>::with_user_event().build();
     let proxy = event_loop.create_proxy();
@@ -955,20 +974,27 @@ mod paint {
         h: u32,
         text_engine: &mut TextEngine,
     ) {
+        prof_zone!("frame_paint");
         let pt0 = Instant::now();
         psub("pixmap_provided", pt0);
 
-        paint_node(scene, scene.root, 0.0, 0.0, pixmap, text_engine);
+        {
+            prof_zone!("paint_nodes");
+            paint_node(scene, scene.root, 0.0, 0.0, pixmap, text_engine);
+        }
         psub("nodes_painted", pt0);
 
         // Convert RGBA premultiplied -> 0x00RRGGBB.
-        let pixels = pixmap.data();
-        let n = (w as usize) * (h as usize);
-        for i in 0..n {
-            let r = pixels[i * 4] as u32;
-            let g = pixels[i * 4 + 1] as u32;
-            let b = pixels[i * 4 + 2] as u32;
-            buffer[i] = (r << 16) | (g << 8) | b;
+        {
+            prof_zone!("rgba_convert");
+            let pixels = pixmap.data();
+            let n = (w as usize) * (h as usize);
+            for i in 0..n {
+                let r = pixels[i * 4] as u32;
+                let g = pixels[i * 4 + 1] as u32;
+                let b = pixels[i * 4 + 2] as u32;
+                buffer[i] = (r << 16) | (g << 8) | b;
+            }
         }
         psub("rgba_converted", pt0);
     }
