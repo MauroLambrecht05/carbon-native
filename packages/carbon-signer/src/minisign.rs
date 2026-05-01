@@ -1,12 +1,11 @@
 use crate::keypair::{SigningKey, VerifyingKey};
 use anyhow::{anyhow, Result};
-use argon2::{Argon2, ParamsString, Params};
-use chacha20poly1305::{Chacha20Poly1305, Key, Nonce, aead::Aead};
+use argon2::{Argon2, Params};
+use chacha20poly1305::{XChaCha20Poly1305, Key, XNonce, aead::Aead, KeyInit};
 use rand::RngCore;
-use sha2::{Sha256, Digest};
+use sha2::Sha256;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::str::FromStr;
 use ed25519_dalek;
 
 #[derive(Clone)]
@@ -48,7 +47,7 @@ pub fn write_keypair(
     let mut kdf_salt = [0u8; 32];
     rng.fill_bytes(&mut kdf_salt);
 
-    let argon_params = ParamsString::from_str("m=65540,t=3,p=4")
+    let argon_params = Params::new(65540, 3, 4, None)
         .map_err(|e| anyhow!("Invalid argon2 params: {}", e))?;
     let argon2 = Argon2::new(
         argon2::Algorithm::Argon2id,
@@ -61,18 +60,18 @@ pub fn write_keypair(
         .map_err(|e| anyhow!("Argon2 hashing failed: {}", e))?;
 
     let key = Key::from(password_hash);
-    let cipher = Chacha20Poly1305::new(&key);
+    let cipher = XChaCha20Poly1305::new(&key);
 
-    let mut nonce_bytes = [0u8; 12];
+    let mut nonce_bytes = [0u8; 24];
     rng.fill_bytes(&mut nonce_bytes);
-    let nonce = Nonce::from_slice(&nonce_bytes);
+    let nonce = XNonce::from(nonce_bytes);
 
     let mut plaintext = Vec::new();
     plaintext.extend_from_slice(&sk.to_bytes());
     plaintext.extend_from_slice(&vk.to_bytes());
 
     let ciphertext = cipher
-        .encrypt(nonce, plaintext.as_ref())
+        .encrypt(&nonce, plaintext.as_ref())
         .map_err(|e| anyhow!("Encryption failed: {}", e))?;
 
     let mut encrypted_key = Vec::new();
@@ -240,7 +239,7 @@ pub fn read_secret_key(path: &Path, password: &str) -> Result<SigningKey> {
 
     let encrypted_key = &decoded[offset..];
 
-    let argon_params = ParamsString::from_str(&format!("m={},t={},p=4", kdf_memlimit, kdf_opslimit))
+    let argon_params = Params::new(kdf_memlimit as u32, kdf_opslimit as u32, 4, None)
         .map_err(|e| anyhow!("Invalid argon2 params: {}", e))?;
     let argon2 = Argon2::new(
         argon2::Algorithm::Argon2id,
@@ -253,15 +252,15 @@ pub fn read_secret_key(path: &Path, password: &str) -> Result<SigningKey> {
         .map_err(|e| anyhow!("Argon2 hashing failed: {}", e))?;
 
     let key = Key::from(password_hash);
-    let cipher = Chacha20Poly1305::new(&key);
+    let cipher = XChaCha20Poly1305::new(&key);
 
-    if encrypted_key.len() < 12 {
+    if encrypted_key.len() < 24 {
         return Err(anyhow!("Encrypted key too short"));
     }
 
-    let nonce_bytes = &encrypted_key[..12];
-    let nonce = Nonce::from_slice(nonce_bytes);
-    let ciphertext = &encrypted_key[12..];
+    let nonce_bytes = &encrypted_key[..24];
+    let nonce = XNonce::from_slice(nonce_bytes);
+    let ciphertext = &encrypted_key[24..];
 
     let plaintext = cipher
         .decrypt(nonce, ciphertext)
@@ -276,10 +275,7 @@ pub fn read_secret_key(path: &Path, password: &str) -> Result<SigningKey> {
 
     let sk = ed25519_dalek::SigningKey::from_bytes(&sk_bytes);
 
-    Ok(SigningKey {
-        inner: sk,
-        key_id,
-    })
+    Ok(SigningKey::from_dalek_key(sk, key_id))
 }
 
 pub fn read_sig_file(path: &Path) -> Result<SigFile> {
@@ -336,8 +332,6 @@ pub fn read_public_key(path: &Path) -> Result<crate::keypair::VerifyingKey> {
     let mut key_bytes = [0u8; 32];
     key_bytes.copy_from_slice(&decoded[10..42]);
 
-    Ok(crate::keypair::VerifyingKey {
-        inner: ed25519_dalek::VerifyingKey::from_bytes(&key_bytes)?,
-        key_id,
-    })
+    let vk = ed25519_dalek::VerifyingKey::from_bytes(&key_bytes)?;
+    Ok(crate::keypair::VerifyingKey::from_dalek_key(vk, key_id))
 }

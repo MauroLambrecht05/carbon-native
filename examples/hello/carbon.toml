@@ -1,23 +1,10 @@
 [app]
 name = "hello"
 version = "0.1.0"
-display_name = "Carbon Hello"
-dev_url = "http://localhost:5173/"
+display_name = "Hello"
 
 [runtime]
-backend = "webview2"
-
-[app.window]
-title = "Carbon Hello"
-width = 800
-height = 600
-resizable = true
-decorations = true
-
-[app.capabilities]
-"fs.write" = ["${LOCALAPPDATA}/hello-0.1.0/**", "${HOME}/.hello/**"]
-"fs.read"  = ["${LOCALAPPDATA}/hello-0.1.0/**", "${HOME}/.hello/**"]
-"system.notify" = true
-
-[plugins]
-# none for hello
+backend = "mini"
+# Pre-compile JS to lz4-compressed QuickJS bytecode at build time. Skips
+# the parser at runtime. Set to false if you hit edge cases.
+bytecode = true

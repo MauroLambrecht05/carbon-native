@@ -1,9 +1,0 @@
-[app]
-name = "3d-scene-explorer"
-version = "0.1.0"
-display_name = "Carbon 3D Scene Explorer"
-
-[runtime]
-backend = "mini"
-# Pre-compile the JS bundle to lz4-compressed QuickJS bytecode.
-bytecode = true

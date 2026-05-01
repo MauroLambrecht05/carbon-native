@@ -17,6 +17,7 @@ pub struct VerifyingKey {
 
 impl SigningKey {
     pub fn sign(&self, message: &[u8]) -> [u8; 64] {
+        use ed25519::signature::Signer;
         let sig = self.inner.sign(message);
         let mut arr = [0u8; 64];
         arr.copy_from_slice(&sig.to_bytes());
@@ -33,12 +34,17 @@ impl SigningKey {
     pub fn to_bytes(&self) -> [u8; 32] {
         self.inner.to_bytes()
     }
+
+    pub fn from_dalek_key(inner: DalekSigningKey, key_id: [u8; 8]) -> Self {
+        SigningKey { inner, key_id }
+    }
 }
 
 impl VerifyingKey {
     pub fn verify(&self, message: &[u8], signature: &[u8; 64]) -> Result<()> {
-        let sig = ed25519_dalek::Signature::from_bytes(signature);
-        self.inner.verify_strict(message, &sig)?;
+        use ed25519::signature::Verifier;
+        let sig = ed25519::Signature::from_bytes(signature);
+        self.inner.verify(message, &sig)?;
         Ok(())
     }
 
@@ -48,6 +54,10 @@ impl VerifyingKey {
 
     pub fn to_base64(&self) -> String {
         base64::encode(self.to_bytes())
+    }
+
+    pub fn from_dalek_key(inner: DalekVerifyingKey, key_id: [u8; 8]) -> Self {
+        VerifyingKey { inner, key_id }
     }
 }
 

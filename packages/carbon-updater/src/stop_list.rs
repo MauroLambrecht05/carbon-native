@@ -14,7 +14,7 @@ pub struct StopList {
     pub generated_at: String,
 }
 
-pub fn is_yanked(stop_list: &StopList, version: &str) -> Option<&YankedEntry> {
+pub fn is_yanked<'a>(stop_list: &'a StopList, version: &str) -> Option<&'a YankedEntry> {
     stop_list
         .yanked
         .iter()

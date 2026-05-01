@@ -141,8 +141,8 @@ function humanize(slug: string): string {
 
 function packagesRelative(target: string, root: string): string {
   // Both inputs assumed already absolute (resolve()'d).
-  const targetParts = target.split(/[\\/]+/).filter(Boolean);
-  const rootParts = root.split(/[\\/]+/).filter(Boolean);
+  const targetParts = target.toLowerCase().split(/[\\/]+/).filter(Boolean);
+  const rootParts = root.toLowerCase().split(/[\\/]+/).filter(Boolean);
   if (targetParts.length < rootParts.length) {
     throw new Error(`target ${target} is shallower than carbon root ${root}`);
   }
