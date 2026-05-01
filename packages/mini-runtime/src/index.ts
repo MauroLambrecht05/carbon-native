@@ -45,6 +45,7 @@ export interface CmNode {
 
 let nextId = 100;
 const clickHandlers = new Map<number, (e: ClickEvent) => void>();
+const nodeTexts = new Map<number, string>();
 
 export interface ClickEvent {
   id: number;
@@ -100,11 +101,15 @@ const renderer = createRenderer<CmNode>({
   },
   createTextNode(value: string): CmNode {
     const n = freshNode("text", true);
-    __cm_set_text(n.id, String(value));
+    const strValue = String(value);
+    __cm_set_text(n.id, strValue);
+    nodeTexts.set(n.id, strValue);
     return n;
   },
   replaceText(textNode: CmNode, value: string) {
-    __cm_set_text(textNode.id, String(value));
+    const strValue = String(value);
+    __cm_set_text(textNode.id, strValue);
+    nodeTexts.set(textNode.id, strValue);
     __cm_request_paint();
   },
   setProperty(node: CmNode, name: string, value: any) {
@@ -297,6 +302,7 @@ export function mount(component: () => any): void {
   rootNode = null;
   clickHandlers.clear();
   canvasReadyHandlers.clear();
+  nodeTexts.clear();
   // Note: we don't enumerate-and-destroy live canvas surfaces here. The
   // Rust-side scene reset_for_hmr() drops the scene-graph references to
   // them, but the wgpu surfaces themselves stay in gpu::registry until
@@ -345,3 +351,114 @@ export function createPersistentSignal<T>(key: string, initial: T) {
 // Also export createEffect + createSignal from solid-js for convenience.
 // Apps re-export from here so users have a single import.
 export { createEffect, createSignal };
+
+// Polyfills (performance, setTimeout, process, crypto stub) live in
+// polyfills.ts. Apps that use NPM packages should `import
+// "carbon-mini-runtime/polyfills"` as their FIRST import so the polyfills
+// run before package module-init code touches them.
+
+// ─── Testing API: AI-navigable scene inspection ──────────────────────────
+// Install __cm_test global with methods to query, navigate, and inspect
+// the rendered scene tree. Used by automated tests and AI agents.
+interface TestNode {
+  id: number;
+  tag: string;
+  text?: string;
+  children: TestNode[];
+}
+
+function serializeNodeTree(node: CmNode): TestNode {
+  return {
+    id: node.id,
+    tag: node.tag,
+    text: nodeTexts.get(node.id),
+    children: node.children.map(serializeNodeTree),
+  };
+}
+
+function findNodesByText(node: CmNode | null, text: string, results: TestNode[] = []): TestNode[] {
+  if (!node) return results;
+  const nodeText = nodeTexts.get(node.id);
+  if (nodeText === text) {
+    results.push(serializeNodeTree(node));
+  }
+  node.children.forEach(child => findNodesByText(child, text, results));
+  return results;
+}
+
+function findNodesByTag(node: CmNode | null, tag: string, results: TestNode[] = []): TestNode[] {
+  if (!node) return results;
+  if (node.tag === tag) {
+    results.push(serializeNodeTree(node));
+  }
+  node.children.forEach(child => findNodesByTag(child, tag, results));
+  return results;
+}
+
+// Walk up parent chain to find the nearest clickable ancestor (text nodes
+// don't carry click handlers — their parent view does).
+function findClickableAncestor(startId: number): number | null {
+  // Walk the live CmNode tree (not the serialized one) to follow .parent.
+  function walk(n: CmNode | null): CmNode | null {
+    if (!n) return null;
+    if (clickHandlers.has(n.id)) return n;
+    return null;
+  }
+  // Find the live node by id, then walk up.
+  function findLive(node: CmNode | null, id: number): CmNode | null {
+    if (!node) return null;
+    if (node.id === id) return node;
+    for (const c of node.children) {
+      const f = findLive(c, id);
+      if (f) return f;
+    }
+    return null;
+  }
+  let cur = findLive(rootNode, startId);
+  while (cur) {
+    if (clickHandlers.has(cur.id)) return cur.id;
+    cur = cur.parent;
+  }
+  return null;
+}
+
+(globalThis as any).__cm_test = {
+  findByText(text: string): TestNode[] {
+    return findNodesByText(rootNode, text);
+  },
+
+  findByTag(tag: string): TestNode[] {
+    return findNodesByTag(rootNode, tag);
+  },
+
+  dump(): string {
+    return JSON.stringify(rootNode ? serializeNodeTree(rootNode) : null);
+  },
+
+  clickId(id: number): void {
+    // If the node itself isn't clickable, walk up to find a clickable
+    // ancestor — matches what the runtime's hit-test would find.
+    const target = clickHandlers.has(id) ? id : findClickableAncestor(id);
+    if (target != null) {
+      (globalThis as any).__cm_dispatch_click?.(target);
+      __cm_request_paint();
+    }
+  },
+
+  clickText(text: string): void {
+    const nodes = findNodesByText(rootNode, text);
+    if (nodes.length > 0) {
+      this.clickId(nodes[0].id);
+    }
+  },
+
+  signals(): Record<string, unknown> {
+    const stash = (globalThis as any).__hmr_state;
+    if (!stash) return {};
+    return Object.fromEntries(stash);
+  },
+
+  triggerPaint(): void {
+    __cm_request_paint();
+  },
+};

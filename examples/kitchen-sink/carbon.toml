@@ -1,0 +1,10 @@
+[app]
+name = "kitchen-sink"
+version = "0.1.0"
+display_name = "Kitchen Sink"
+
+[runtime]
+backend = "mini"
+# Pre-compile JS to lz4-compressed QuickJS bytecode at build time. Skips
+# the parser at runtime. Set to false if you hit edge cases.
+bytecode = true

@@ -764,5 +764,34 @@ export async function buildBundleWithBabel(
     );
   }
 
-  return join(projectDir, outFileRel);
+  // Prepend NPM-package polyfills to the bundle so they execute before
+  // any module-init code (lodash, date-fns, etc. touch performance.now,
+  // setTimeout, process at the top of their bundled output). Bun's
+  // dependency-order topology can't guarantee polyfill placement, so we
+  // inject directly after bundling.
+  const bundlePath = join(projectDir, outFileRel);
+  const POLYFILL_PRELUDE = `// carbon-mini polyfills (auto-injected)
+(function(){var g=globalThis;
+if(typeof g.performance==='undefined')g.performance={now:function(){return Date.now()}};
+if(typeof g.global==='undefined')g.global=g;
+if(typeof g.process==='undefined')g.process={env:{NODE_ENV:'production'},nextTick:function(c){Promise.resolve().then(c).catch(function(){})},platform:'carbon-mini',version:'v0.1.0',versions:{node:'0.0.0'},hrtime:Object.assign(function(){var m=Date.now();return [Math.floor(m/1000),(m%1000)*1e6]},{bigint:function(){return BigInt(Date.now()*1e6)}})};
+if(typeof g.queueMicrotask==='undefined')g.queueMicrotask=function(c){Promise.resolve().then(c).catch(function(){})};
+if(typeof g.setTimeout==='undefined'){var _id=1,_t=new Map();var _tick=function(){var n=Date.now(),due=[];_t.forEach(function(t,id){if(n>=t.fireAt)due.push(id)});due.forEach(function(id){var t=_t.get(id);if(!t)return;try{t.cb()}catch(e){}if(t.interval!=null){t.fireAt=Date.now()+t.interval}else{_t.delete(id)}});if(_t.size>0&&typeof g.requestAnimationFrame==='function')g.requestAnimationFrame(_tick)};
+g.setTimeout=function(c,m){var id=_id++,d=typeof m==='number'?m:0;_t.set(id,{fireAt:Date.now()+d,cb:c});if(_t.size===1&&typeof g.requestAnimationFrame==='function')g.requestAnimationFrame(_tick);return id};
+g.clearTimeout=function(id){_t.delete(id)};
+g.setInterval=function(c,m){var id=_id++,d=typeof m==='number'?m:0;_t.set(id,{fireAt:Date.now()+d,cb:c,interval:d});if(_t.size===1&&typeof g.requestAnimationFrame==='function')g.requestAnimationFrame(_tick);return id};
+g.clearInterval=function(id){_t.delete(id)}}
+if(typeof g.crypto==='undefined')g.crypto={getRandomValues:function(a){for(var i=0;i<a.length;i++)a[i]=Math.floor(Math.random()*256);return a},randomUUID:function(){var h='0123456789abcdef',s='';for(var i=0;i<36;i++){if(i===8||i===13||i===18||i===23)s+='-';else if(i===14)s+='4';else if(i===19)s+=h[(Math.random()*4|0)+8];else s+=h[Math.random()*16|0]}return s}};
+})();
+`;
+  try {
+    const existingBundle = readFileSync(bundlePath, "utf8");
+    if (!existingBundle.startsWith("// carbon-mini polyfills")) {
+      writeFileSync(bundlePath, POLYFILL_PRELUDE + existingBundle);
+    }
+  } catch (e: any) {
+    log.warn(`failed to prepend polyfills to bundle: ${e?.message ?? e}`);
+  }
+
+  return bundlePath;
 }

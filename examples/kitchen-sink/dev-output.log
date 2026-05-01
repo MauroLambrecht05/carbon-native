@@ -1,0 +1,7 @@
+[36m›[39m [1mcarbon dev[22m — app [36mkitchen-sink[39m on [35mmini[39m backend
+[2m·[22m [2mbuilding counter.tsx → dist/bundle.js (bun + babel)…[22m
+[2m·[22m [2mcompiling C:\Users\mauro\desktop\electrobun-bench\carbon-native\examples\kitchen-sink\dist\bundle.js → C:\Users\mauro\desktop\electrobun-bench\carbon-native\examples\kitchen-sink\dist\bundle.qbc.zst (bytecode + lz4)…[22m
+[carbon-mini] compiled C:\Users\mauro\desktop\electrobun-bench\carbon-native\examples\kitchen-sink\dist\bundle.js (223262 B JS) -> C:\Users\mauro\desktop\electrobun-bench\carbon-native\examples\kitchen-sink\dist\bundle.qbc.zst (279139 B .qbc.zst, 598482 B bytecode pre-compress)
+[36m›[39m [2mlaunching runtime (in-process HMR enabled)…[22m
+[carbon-mini] --dev: watching \\?\C:\Users\mauro\Desktop\electrobun-bench\carbon-native\examples\kitchen-sink\dist\bundle.qbc.zst for changes
+[36m›[39m runtime exited (code=0 sig=null)

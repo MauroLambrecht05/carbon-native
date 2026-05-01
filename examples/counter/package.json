@@ -5,7 +5,8 @@
   "type": "module",
   "dependencies": {
     "carbon-mini-runtime": "file:../../packages/mini-runtime",
-    "solid-js": "^1.9.0"
+    "solid-js": "^1.9.0",
+    "date-fns": "^3.0.0"
   },
   "devDependencies": {
     "carbon-vite-plugin-tailwind": "file:../../packages/vite-plugin-tailwind",

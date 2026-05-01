@@ -434,6 +434,13 @@ fn main() -> Result<()> {
         // Float32Array / Uint8Array path works for vertex/index payloads.
         // ~50 KB extra in the binary, but unavoidable for r3f workloads.
         .with::<intrinsic::TypedArrays>()
+        // Phase 1.5ε: enable Date/Promise/BigInt/Performance for NPM
+        // package compatibility. lodash, date-fns, zod, etc. all assume
+        // these built-ins exist at module-init time.
+        .with::<intrinsic::Date>()
+        .with::<intrinsic::Promise>()
+        .with::<intrinsic::BigInt>()
+        .with::<intrinsic::Performance>()
         .build(&js_rt)
         .map_err(|e| anyhow!("js ctx: {e}"))?;
     timing_log("js_runtime_ready", t0);
@@ -729,6 +736,13 @@ fn main() -> Result<()> {
                 let h = size.height.max(1);
                 host_app.set_window_size(w, h);
                 plugin_registry.dispatch_on_resize(w, h);
+                // Mark scene dirty so the paint loop actually recomputes
+                // layout for the new dimensions (otherwise the redraw
+                // request is short-circuited by the dirty-flag check).
+                {
+                    let mut s = scene.lock().unwrap();
+                    s.dirty = true;
+                }
                 window.request_redraw();
             }
             Event::WindowEvent {
