@@ -10,14 +10,23 @@ function Counter() {
 
   return (
     <view class="p-6 gap-3 flex flex-col bg-white">
-      <text class="text-2xl text-gray-900">Counter</text>
-      <text class="text-lg text-gray-700">Count: {count()}</text>
-      <view
-        class="p-3 bg-blue-500 rounded-md"
-        style={{ width: 180, height: 40 }}
-        onClick={() => setCount((c) => c + 1)}
-      >
-        <text class="text-white text-base">Increment</text>
+      <text class="text-2xl text-gray-900">Counter Demo</text>
+      <text class="text-lg text-gray-700">Current count: {count()}</text>
+      <view class="gap-2 flex flex-row">
+        <view
+          class="p-3 bg-green-500 rounded-md"
+          style={{ width: 120, height: 40 }}
+          onClick={() => setCount((c) => c - 1)}
+        >
+          <text class="text-white text-base">Decrement</text>
+        </view>
+        <view
+          class="p-3 bg-blue-500 rounded-md"
+          style={{ width: 120, height: 40 }}
+          onClick={() => setCount((c) => c + 1)}
+        >
+          <text class="text-white text-base">Increment</text>
+        </view>
       </view>
     </view>
   );

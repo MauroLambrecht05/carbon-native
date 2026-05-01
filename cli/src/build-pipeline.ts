@@ -647,20 +647,25 @@ export async function buildBundleWithBabel(
             if (cached1 !== null) {
               phase1Code = cached1;
             } else {
-              const passA = transformSync(src, {
-                filename: args.path,
-                babelrc: false,
-                configFile: false,
-                browserslistConfigFile: false,
-                plugins: phase1Plugins,
-                parserOpts: {
-                  plugins: ["jsx", "typescript"],
-                  sourceType: "module",
-                },
-                generatorOpts: { compact: false },
-              });
-              phase1Code = passA?.code ?? src;
-              if (cache.enabled) writeCacheEntry(cache, key1, phase1Code);
+              try {
+                const passA = transformSync(src, {
+                  filename: args.path,
+                  babelrc: false,
+                  configFile: false,
+                  browserslistConfigFile: false,
+                  plugins: phase1Plugins,
+                  parserOpts: {
+                    plugins: ["jsx", "typescript"],
+                    sourceType: "module",
+                  },
+                  generatorOpts: { compact: false },
+                });
+                phase1Code = passA?.code ?? src;
+                if (cache.enabled) writeCacheEntry(cache, key1, phase1Code);
+              } catch (e: any) {
+                const loc = e?.loc ? `:${e.loc.line}:${e.loc.column}` : "";
+                throw new Error(`Babel phase1 failed in ${args.path}${loc}: ${e?.message ?? e}`);
+              }
             }
 
             let phase2Code: string;
@@ -671,20 +676,25 @@ export async function buildBundleWithBabel(
             if (cached2 !== null) {
               phase2Code = cached2;
             } else {
-              const r = transformSync(phase1Code, {
-                filename: args.path,
-                babelrc: false,
-                configFile: false,
-                browserslistConfigFile: false,
-                presets: [[solidPreset, solidOpts]],
-                parserOpts: {
-                  plugins: ["jsx", "typescript"],
-                  sourceType: "module",
-                },
-                generatorOpts: { compact: false },
-              });
-              phase2Code = r?.code ?? phase1Code;
-              if (cache.enabled) writeCacheEntry(cache, key2, phase2Code);
+              try {
+                const r = transformSync(phase1Code, {
+                  filename: args.path,
+                  babelrc: false,
+                  configFile: false,
+                  browserslistConfigFile: false,
+                  presets: [[solidPreset, solidOpts]],
+                  parserOpts: {
+                    plugins: ["jsx", "typescript"],
+                    sourceType: "module",
+                  },
+                  generatorOpts: { compact: false },
+                });
+                phase2Code = r?.code ?? phase1Code;
+                if (cache.enabled) writeCacheEntry(cache, key2, phase2Code);
+              } catch (e: any) {
+                const loc = e?.loc ? `:${e.loc.line}:${e.loc.column}` : "";
+                throw new Error(`Babel phase2 (solid preset) failed in ${args.path}${loc}: ${e?.message ?? e}`);
+              }
             }
 
             // Run Vite-shaped plugin `transform` hooks AFTER Babel — this
@@ -716,8 +726,31 @@ export async function buildBundleWithBabel(
   const totalMs = performance.now() - t0;
 
   if (!result.success) {
-    for (const m of result.logs) log.warn(String(m));
-    throw new Error(`bun-build failed`);
+    const errors = result.logs.filter((m: any) => m.level === "error");
+    const warnings = result.logs.filter((m: any) => m.level === "warning");
+
+    // Log all messages, errors in red, warnings in yellow
+    if (warnings.length > 0) {
+      log.warn(`${warnings.length} warning(s)`);
+      for (const w of warnings) {
+        const line = w.position?.line ? `:${w.position.line}` : "";
+        log.warn(`  ${w.name}${line}: ${w.message}`);
+      }
+    }
+
+    if (errors.length > 0) {
+      log.error(`${errors.length} error(s) during bundle`);
+      for (const err of errors) {
+        const line = err.position?.line ? `:${err.position.line}` : "";
+        const col = err.position?.column ? `:${err.position.column}` : "";
+        log.error(`  ${err.name}${line}${col}: ${err.message}`);
+      }
+    }
+
+    throw new Error(
+      `bun-build failed with ${errors.length} error(s)` +
+      (warnings.length > 0 ? ` and ${warnings.length} warning(s)` : "")
+    );
   }
 
   if (opts.debug || process.env.CARBON_BUILD_PROFILE) {
