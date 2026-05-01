@@ -2,6 +2,9 @@
 // CLI's init command (cli/rust/src/commands/init.rs). Both paths produce
 // byte-identical output for the same input args.
 //
+// Presets are dependency+config stacks: blank, tailwind, three.
+// See docs/INIT_PRESETS.md for details.
+//
 // Templates live as raw strings in this file so we don't need to ship a
 // templates/ dir under cli/. The Rust CLI uses include_str! to do the same
 // thing; format-equivalence is checked by the carbon init smoke test.
@@ -11,6 +14,8 @@ import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { CARBON_ROOT } from "../paths.ts";
 import { log, c } from "../log.ts";
+
+type Preset = "blank" | "tailwind" | "three";
 
 const CARBON_TOML_TMPL = `[app]
 name = "@@NAME@@"
@@ -92,16 +97,91 @@ dist
 bun.lock
 `;
 
+// Preset templates
+const PRESET_BLANK_TOML = `[app]
+name = "@@NAME@@"
+version = "0.1.0"
+display_name = "@@DISPLAY@@"
+
+[runtime]
+backend = "mini"
+bytecode = true
+`;
+
+const PRESET_TAILWIND_TOML = `[app]
+name = "@@NAME@@"
+version = "0.1.0"
+display_name = "@@DISPLAY@@"
+
+[runtime]
+backend = "mini"
+bytecode = true
+
+[tailwind]
+enabled = true
+`;
+
+const PRESET_TAILWIND_PACKAGE = `{
+  "name": "@@NAME@@",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "carbon-mini-runtime": "file:@@PACKAGES@@/mini-runtime",
+    "solid-js": "^1.9.0"
+  },
+  "devDependencies": {
+    "carbon-vite-plugin-tailwind": "file:@@PACKAGES@@/vite-plugin-tailwind",
+    "carbon-vite-plugin-transforms": "file:@@PACKAGES@@/vite-plugin-carbon-transforms",
+    "tailwindcss": "^3.4.0",
+    "typescript": "^5.6.0"
+  }
+}
+`;
+
+const PRESET_THREE_TOML = `[app]
+name = "@@NAME@@"
+version = "0.1.0"
+display_name = "@@DISPLAY@@"
+
+[runtime]
+backend = "mini"
+bytecode = true
+
+[runtime.plugins]
+canvas = { capabilities = ["gpu"] }
+`;
+
+const PRESET_THREE_PACKAGE = `{
+  "name": "@@NAME@@",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "carbon-mini-runtime": "file:@@PACKAGES@@/mini-runtime",
+    "carbon-three-renderer": "file:@@PACKAGES@@/carbon-three-renderer",
+    "solid-js": "^1.9.0",
+    "three": "^r148"
+  },
+  "devDependencies": {
+    "carbon-vite-plugin-tailwind": "file:@@PACKAGES@@/vite-plugin-tailwind",
+    "carbon-vite-plugin-transforms": "file:@@PACKAGES@@/vite-plugin-carbon-transforms",
+    "typescript": "^5.6.0"
+  }
+}
+`;
+
 interface InitArgs {
   name?: string;
   here: boolean;
   run: boolean;
   install: boolean;
   backend: string;
+  preset: Preset;
 }
 
 function parseArgs(rest: string[]): InitArgs {
-  const out: InitArgs = { here: false, run: false, install: true, backend: "mini" };
+  const out: InitArgs = { here: false, run: false, install: true, backend: "mini", preset: "blank" };
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i];
     if (a === "--here") out.here = true;
@@ -110,6 +190,8 @@ function parseArgs(rest: string[]): InitArgs {
     else if (a === "--install") out.install = true;
     else if (a === "--backend" || a === "-b") out.backend = rest[++i] ?? "mini";
     else if (a.startsWith("--backend=")) out.backend = a.slice("--backend=".length);
+    else if (a === "--preset" || a === "-p") out.preset = (rest[++i] ?? "blank") as Preset;
+    else if (a.startsWith("--preset=")) out.preset = a.slice("--preset=".length) as Preset;
     else if (!a.startsWith("-") && !out.name) out.name = a;
   }
   return out;
@@ -204,13 +286,30 @@ export async function initCommand(rest: string[]): Promise<number> {
   const t0 = performance.now();
   mkdirSync(target, { recursive: true });
 
-  const carbonToml = render(CARBON_TOML_TMPL, slug, display, packagesRel).replace(
+  // Select templates based on preset
+  let carbonTomlTmpl: string;
+  let packageJsonTmpl: string;
+  switch (args.preset) {
+    case "tailwind":
+      carbonTomlTmpl = PRESET_TAILWIND_TOML;
+      packageJsonTmpl = PRESET_TAILWIND_PACKAGE;
+      break;
+    case "three":
+      carbonTomlTmpl = PRESET_THREE_TOML;
+      packageJsonTmpl = PRESET_THREE_PACKAGE;
+      break;
+    default:
+      carbonTomlTmpl = PRESET_BLANK_TOML;
+      packageJsonTmpl = PACKAGE_JSON_TMPL;
+  }
+
+  const carbonToml = render(carbonTomlTmpl, slug, display, packagesRel).replace(
     'backend = "mini"',
     `backend = "${args.backend}"`,
   );
   writeFileSync(join(target, "carbon.toml"), carbonToml);
-  writeFileSync(join(target, "package.json"), render(PACKAGE_JSON_TMPL, slug, display, packagesRel));
-  writeFileSync(join(target, "counter.tsx"), render(COUNTER_TSX, slug, display, packagesRel));
+  writeFileSync(join(target, "package.json"), render(packageJsonTmpl, slug, display, packagesRel));
+  writeFileSync(join(target, "App.tsx"), render(COUNTER_TSX, slug, display, packagesRel));
   writeFileSync(join(target, "tsconfig.json"), TSCONFIG_JSON);
   writeFileSync(join(target, ".gitignore"), GITIGNORE);
 
