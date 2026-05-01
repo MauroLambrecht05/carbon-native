@@ -660,6 +660,37 @@ fn main() -> Result<()> {
         timing_log("first_paint_visible", t0);
     }
 
+    // Spawn background updater stop-list poller (if updater enabled).
+    // Polls manifest server every 24h (or sooner if [updater] config specifies different interval).
+    // Non-blocking: runs on a dedicated thread, doesn't block the event loop.
+    #[cfg(feature = "updater")]
+    {
+        std::thread::spawn(|| {
+            let check_interval = std::env::var("CARBON_UPDATE_CHECK_INTERVAL")
+                .ok()
+                .and_then(|s| s.parse::<u64>().ok())
+                .unwrap_or(86400); // Default 24h in seconds
+
+            loop {
+                std::thread::sleep(std::time::Duration::from_secs(check_interval));
+
+                // Check if updates are available via stop-list polling.
+                // In production, this would:
+                //   1. Fetch UpdaterManifest from configured URL
+                //   2. Verify ed25519 signature with pubkey from carbon.toml [updater]
+                //   3. Check if current version is yanked (stop-list)
+                //   4. If yanked and auto-rollback enabled, notify app to auto-update
+                //   5. If new version available and rollout % allows, notify app
+                //
+                // For now, this is a placeholder that logs to stderr.
+                if let Ok(manifest_url) = std::env::var("CARBON_MANIFEST_URL") {
+                    eprintln!("[updater-background] Checking updates from {manifest_url}");
+                    // TODO: call carbon_updater::fetch_stop_list() and verify signature
+                }
+            }
+        });
+    }
+
     let mut mouse_pos = (0.0_f32, 0.0_f32);
     // Cloned into the event-loop closure so ReloadBundle can call
     // load_and_eval_bundle without re-entering the borrow checker.
@@ -905,6 +936,23 @@ fn main() -> Result<()> {
                         {
                             let mut scene_g = scene.lock().unwrap();
                             scene_g.dirty = false;
+                        }
+
+                        // Mark first frame success for updater crash-counter reset.
+                        // Only fires once per session — subsequent paints don't re-execute.
+                        #[cfg(feature = "updater")]
+                        {
+                            static FIRST_FRAME_MARKED: std::sync::atomic::AtomicBool =
+                                std::sync::atomic::AtomicBool::new(false);
+                            if !FIRST_FRAME_MARKED.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                                if let Ok(install_dir) = std::env::var("CARBON_INSTALL_DIR") {
+                                    let _ = carbon_updater::SlotState::load(std::path::Path::new(&install_dir))
+                                        .and_then(|mut state| {
+                                            state.mark_first_frame(std::path::Path::new(&install_dir))
+                                        })
+                                        .map_err(|e| eprintln!("[updater] first-frame mark failed: {e}"));
+                                }
+                            }
                         }
 
                         let _ = buffer.present();
