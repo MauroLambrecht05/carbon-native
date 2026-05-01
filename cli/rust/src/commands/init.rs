@@ -9,6 +9,17 @@
 //!   --run           After scaffolding, immediately exec `carbon dev` on it
 //!   --no-install    Skip running `bun install` (default: install)
 //!   --backend <b>   Override the [runtime] backend (default: mini)
+//!   --preset <p>    Project stack preset (default: blank)
+//!
+//! Presets (dependency + config stacks):
+//!   blank           Minimal stack — just the runtime, no demo code
+//!   tailwind        Blank + Tailwind CSS configured for styling
+//!   three           Blank + three.js and carbon-three-renderer
+//!
+//! Examples:
+//!   carbon init my-app                    # blank stack
+//!   carbon init my-app --preset tailwind  # with Tailwind
+//!   carbon init my-app --preset three     # with three.js
 //!
 //! For now, init must be run inside the carbon-native workspace — the
 //! generated `package.json` uses `file:` deps that point back into
@@ -38,6 +49,31 @@ const COUNTER_TSX: &str = include_str!("../templates/counter.tsx");
 const TSCONFIG_JSON: &str = include_str!("../templates/tsconfig.json");
 const GITIGNORE: &str = include_str!("../templates/gitignore");
 
+// Preset stacks
+const PRESET_BLANK_TOML: &str = include_str!("../templates/preset-blank.toml.tmpl");
+const PRESET_TAILWIND_TOML: &str = include_str!("../templates/preset-tailwind.toml.tmpl");
+const PRESET_TAILWIND_PACKAGE: &str = include_str!("../templates/preset-tailwind-package.json.tmpl");
+const PRESET_THREE_TOML: &str = include_str!("../templates/preset-three.toml.tmpl");
+const PRESET_THREE_PACKAGE: &str = include_str!("../templates/preset-three-package.json.tmpl");
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Preset {
+    Blank,
+    Tailwind,
+    Three,
+}
+
+impl Preset {
+    fn parse(s: &str) -> Option<Self> {
+        match s {
+            "blank" => Some(Preset::Blank),
+            "tailwind" | "tw" => Some(Preset::Tailwind),
+            "three" | "3d" => Some(Preset::Three),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug)]
 struct InitArgs {
     name: Option<String>,
@@ -45,6 +81,7 @@ struct InitArgs {
     run: bool,
     install: bool,
     backend: String,
+    preset: Preset,
 }
 
 fn parse_args(rest: &[String]) -> InitArgs {
@@ -54,6 +91,7 @@ fn parse_args(rest: &[String]) -> InitArgs {
         run: false,
         install: true,
         backend: "mini".to_string(),
+        preset: Preset::Blank,
     };
     let mut i = 0;
     while i < rest.len() {
@@ -69,8 +107,21 @@ fn parse_args(rest: &[String]) -> InitArgs {
                     out.backend = rest[i].clone();
                 }
             }
+            "--preset" | "-p" => {
+                i += 1;
+                if i < rest.len() {
+                    if let Some(preset) = Preset::parse(&rest[i]) {
+                        out.preset = preset;
+                    }
+                }
+            }
             s if s.starts_with("--backend=") => {
                 out.backend = s["--backend=".len()..].to_string();
+            }
+            s if s.starts_with("--preset=") => {
+                if let Some(preset) = Preset::parse(&s["--preset=".len()..]) {
+                    out.preset = preset;
+                }
             }
             s if !s.starts_with('-') && out.name.is_none() => {
                 out.name = Some(s.to_string());
@@ -234,17 +285,25 @@ pub fn run(rest: &[String]) -> Result<i32> {
     let t0 = Instant::now();
     fs::create_dir_all(&target).map_err(|e| anyhow!("mkdir {}: {}", target.display(), e))?;
 
+    // Select templates based on preset
+    let (carbon_toml_tmpl, package_json_tmpl) = match args.preset {
+        Preset::Blank => (PRESET_BLANK_TOML, PACKAGE_JSON),
+        Preset::Tailwind => (PRESET_TAILWIND_TOML, PRESET_TAILWIND_PACKAGE),
+        Preset::Three => (PRESET_THREE_TOML, PRESET_THREE_PACKAGE),
+    };
+
     // Materialize templates with the right backend tucked in.
-    let carbon_toml = render(CARBON_TOML, &slug, &display, &packages_rel)
+    let carbon_toml = render(carbon_toml_tmpl, &slug, &display, &packages_rel)
         .replace("backend = \"mini\"", &format!("backend = \"{}\"", args.backend));
-    let package_json = render(PACKAGE_JSON, &slug, &display, &packages_rel);
+    let package_json = render(package_json_tmpl, &slug, &display, &packages_rel);
     let counter_tsx = render(COUNTER_TSX, &slug, &display, &packages_rel);
     let tsconfig = TSCONFIG_JSON.to_string();
     let gitignore = GITIGNORE.to_string();
 
     write_file(&target, "carbon.toml", &carbon_toml)?;
     write_file(&target, "package.json", &package_json)?;
-    write_file(&target, "counter.tsx", &counter_tsx)?;
+    // Only write demo counter for backward compatibility; users can delete it
+    write_file(&target, "App.tsx", &counter_tsx)?;
     write_file(&target, "tsconfig.json", &tsconfig)?;
     write_file(&target, ".gitignore", &gitignore)?;
 

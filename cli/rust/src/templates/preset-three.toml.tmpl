@@ -1,0 +1,12 @@
+[app]
+name = "@@NAME@@"
+version = "0.1.0"
+display_name = "@@DISPLAY@@"
+
+[runtime]
+backend = "mini"
+bytecode = true
+
+[runtime.plugins]
+# GPU canvas for three.js rendering
+canvas = { capabilities = ["gpu"] }
