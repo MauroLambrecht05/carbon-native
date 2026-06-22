@@ -7,7 +7,7 @@
 // The plugin then emits JSX as calls to the renderer functions exported here.
 
 import { createRenderer } from "solid-js/universal";
-import { createEffect, createSignal } from "solid-js";
+import { createEffect, createSignal, createRoot, onCleanup } from "solid-js";
 
 // ─── Host imports declared by runtimes/mini/src/main.rs ──────────────────
 // These are bound globals exposed by the runtime; no DOM, no IPC envelope.
@@ -43,12 +43,37 @@ export interface CmNode {
   canvasH?: number;
 }
 
-let nextId = 100;
+// Shared, process-wide node-id allocator — see the long note in
+// carbon-dom-shim/src/node.ts. All adapters that emit scene nodes draw ids
+// from this single globalThis counter so co-resident adapters never collide
+// in the shared Rust scene map. The counter is monotonic and never reset
+// (including across --dev HMR), which also avoids collisions with stale
+// references — see the reset hook below.
+function nextNodeId(): number {
+  const g = globalThis as { __cm_node_id_seq?: number };
+  const next = (typeof g.__cm_node_id_seq === "number" ? g.__cm_node_id_seq : 99) + 1;
+  g.__cm_node_id_seq = next;
+  return next;
+}
 const clickHandlers = new Map<number, (e: ClickEvent) => void>();
+const pointerDownHandlers = new Map<number, (e: PointerEvent) => void>();
+const pointerMoveHandlers = new Map<number, (e: PointerEvent) => void>();
+const pointerUpHandlers = new Map<number, (e: PointerEvent) => void>();
 const nodeTexts = new Map<number, string>();
 
 export interface ClickEvent {
   id: number;
+}
+
+export interface PointerEvent {
+  id: number;
+  /** "down" | "move" | "up" — the gesture phase. */
+  type: "down" | "move" | "up";
+  /** Window-space coordinates in CSS pixels. */
+  clientX: number;
+  clientY: number;
+  /** 0 = left, 1 = middle, 2 = right. carbon-mini wires left button only. */
+  button: number;
 }
 
 // Exposed to Rust hit-testing path: when a node is clicked, the runtime
@@ -61,8 +86,80 @@ export interface ClickEvent {
   }
 };
 
+// Walks up from `startId` to the nearest ancestor in `map`. Mirrors
+// findClickableAncestor but works against any handler map — keeps the
+// JS-side gesture routing in lock-step with hit-test ancestor walks.
+function findAncestorIn(startId: number, map: Map<number, unknown>): number | null {
+  function findLive(node: CmNode | null, id: number): CmNode | null {
+    if (!node) return null;
+    if (node.id === id) return node;
+    for (const c of node.children) {
+      const f = findLive(c, id);
+      if (f) return f;
+    }
+    return null;
+  }
+  let cur = findLive(rootNode, startId);
+  while (cur) {
+    if (map.has(cur.id)) return cur.id;
+    cur = cur.parent;
+  }
+  return null;
+}
+
+// Pointer dispatcher. main.rs calls this on every left-button press,
+// pointer-move-while-held, and release with the original-down node id.
+// We walk up to the nearest handler (so an onMouseDown on a parent fires
+// when a child gets the press), then synthesize a single event object.
+(globalThis as any).__cm_dispatch_pointer = (
+  id: number,
+  kind: "down" | "move" | "up",
+  x: number,
+  y: number,
+  button: number
+) => {
+  const map =
+    kind === "down" ? pointerDownHandlers :
+    kind === "move" ? pointerMoveHandlers :
+    pointerUpHandlers;
+  const target = map.has(id) ? id : findAncestorIn(id, map);
+  if (target == null) return;
+  const handler = map.get(target)!;
+  handler({ id: target, type: kind, clientX: x, clientY: y, button });
+  __cm_request_paint();
+};
+
+function hasAnyPointerHandler(id: number): boolean {
+  return (
+    pointerDownHandlers.has(id) ||
+    pointerMoveHandlers.has(id) ||
+    pointerUpHandlers.has(id)
+  );
+}
+
+function registerPointerHandler(
+  id: number,
+  map: Map<number, (e: PointerEvent) => void>,
+  value: any
+) {
+  if (typeof value === "function") {
+    map.set(id, value);
+    // Mark the node clickable so the Rust-side hit-test catches it.
+    // We don't tag it "pointer-only" — anything that wants pointer
+    // events participates in the same hit-test as click handlers.
+    __cm_set_prop(id, "clickable", "true");
+  } else {
+    map.delete(id);
+    // Only clear `clickable` if no other handler (click or pointer)
+    // remains on this node.
+    if (!clickHandlers.has(id) && !hasAnyPointerHandler(id)) {
+      __cm_set_prop(id, "clickable", "false");
+    }
+  }
+}
+
 function freshNode(tag: string, isText = false): CmNode {
-  const id = nextId++;
+  const id = nextNodeId();
   __cm_create_node(id, tag, "{}");
   return { id, tag, parent: null, children: [], isText };
 }
@@ -161,9 +258,25 @@ const renderer = createRenderer<CmNode>({
     // Style: spread each rule as a separate scene prop.
     if (name === "style" && value && typeof value === "object") {
       for (const key of Object.keys(value)) {
+        if (key === "transition") {
+          transitionConfig.set(node.id, parseTransition(String(value[key])));
+          continue;
+        }
+        if (maybeStartTransition(node, key, value[key])) {
+          recordAppliedValue(node.id, key, value[key]);
+          continue;
+        }
         __cm_set_prop(node.id, key, JSON.stringify(value[key]));
+        recordAppliedValue(node.id, key, value[key]);
       }
       __cm_request_paint();
+      return;
+    }
+    // Standalone `transition` prop on the node — store it without
+    // forwarding to the scene (carbon-mini doesn't paint anything for
+    // the prop itself; it only triggers tweens on subsequent sets).
+    if (name === "transition") {
+      transitionConfig.set(node.id, parseTransition(String(value)));
       return;
     }
     // Click: register handler + mark node clickable for hit-testing.
@@ -173,8 +286,35 @@ const renderer = createRenderer<CmNode>({
         __cm_set_prop(node.id, "clickable", "true");
       } else {
         clickHandlers.delete(node.id);
-        __cm_set_prop(node.id, "clickable", "false");
+        if (!hasAnyPointerHandler(node.id)) {
+          __cm_set_prop(node.id, "clickable", "false");
+        }
       }
+      return;
+    }
+    // Pointer events: onMouseDown / onMouseMove / onMouseUp.
+    // We also flip the node `clickable` so it participates in hit-testing
+    // — the Rust side dispatches based on the hit-test result, so without
+    // this an onMouseDown-only node would never receive events.
+    if (
+      name === "onMouseDown" || name === "onmousedown" ||
+      name === "onPointerDown" || name === "onpointerdown"
+    ) {
+      registerPointerHandler(node.id, pointerDownHandlers, value);
+      return;
+    }
+    if (
+      name === "onMouseMove" || name === "onmousemove" ||
+      name === "onPointerMove" || name === "onpointermove"
+    ) {
+      registerPointerHandler(node.id, pointerMoveHandlers, value);
+      return;
+    }
+    if (
+      name === "onMouseUp" || name === "onmouseup" ||
+      name === "onPointerUp" || name === "onpointerup"
+    ) {
+      registerPointerHandler(node.id, pointerUpHandlers, value);
       return;
     }
     // class — Tailwind plugin compiles to inline style; if a raw class string
@@ -184,8 +324,16 @@ const renderer = createRenderer<CmNode>({
       __cm_set_prop(node.id, "className", JSON.stringify(value));
       return;
     }
+    // Animatable prop with an active transition spec — tween instead
+    // of writing the new value immediately. Falls through to the
+    // direct write otherwise.
+    if (maybeStartTransition(node, name, value)) {
+      recordAppliedValue(node.id, name, value);
+      return;
+    }
     // Generic: stringify the value and forward.
     __cm_set_prop(node.id, name, JSON.stringify(value));
+    recordAppliedValue(node.id, name, value);
     __cm_request_paint();
   },
   insertNode(parent: CmNode, node: CmNode, anchor?: CmNode) {
@@ -301,8 +449,19 @@ export function mount(component: () => any): void {
   }
   rootNode = null;
   clickHandlers.clear();
+  pointerDownHandlers.clear();
+  pointerMoveHandlers.clear();
+  pointerUpHandlers.clear();
+  fileDragListeners.clear();
+  keydownListeners.clear();
+  themeListeners.clear();
+  focusListeners.clear();
+  contextMenuListeners.clear();
   canvasReadyHandlers.clear();
   nodeTexts.clear();
+  transitionConfig.clear();
+  lastAppliedValues.clear();
+  activeTweens.clear();
   // Note: we don't enumerate-and-destroy live canvas surfaces here. The
   // Rust-side scene reset_for_hmr() drops the scene-graph references to
   // them, but the wgpu surfaces themselves stay in gpu::registry until
@@ -351,6 +510,474 @@ export function createPersistentSignal<T>(key: string, initial: T) {
 // Also export createEffect + createSignal from solid-js for convenience.
 // Apps re-export from here so users have a single import.
 export { createEffect, createSignal };
+
+// ─── Window + system theme + context menu events ────────────────────────
+
+const themeListeners = new Set<(theme: "light" | "dark") => void>();
+(globalThis as any).__cm_dispatch_theme_changed = (theme: string) => {
+  const t = theme === "dark" ? "dark" : "light";
+  for (const cb of themeListeners) {
+    try { cb(t); } catch (_) {}
+  }
+};
+export function onThemeChange(cb: (theme: "light" | "dark") => void): () => void {
+  themeListeners.add(cb);
+  return () => { themeListeners.delete(cb); };
+}
+
+const focusListeners = new Set<(focused: boolean) => void>();
+(globalThis as any).__cm_dispatch_window_focus = (focused: boolean) => {
+  for (const cb of focusListeners) {
+    try { cb(focused); } catch (_) {}
+  }
+};
+export function onWindowFocus(cb: (focused: boolean) => void): () => void {
+  focusListeners.add(cb);
+  return () => { focusListeners.delete(cb); };
+}
+
+export interface ContextMenuEvent {
+  /** Hit-tested node id at the cursor, or null if no clickable hit. */
+  id: number | null;
+  /** Window-space x/y of the right-click in CSS pixels. */
+  x: number;
+  y: number;
+}
+const contextMenuListeners = new Set<(e: ContextMenuEvent) => void>();
+(globalThis as any).__cm_dispatch_context_menu = (id: number | null, x: number, y: number) => {
+  const evt: ContextMenuEvent = { id, x, y };
+  for (const cb of contextMenuListeners) {
+    try { cb(evt); } catch (_) {}
+  }
+};
+export function onContextMenu(cb: (e: ContextMenuEvent) => void): () => void {
+  contextMenuListeners.add(cb);
+  return () => { contextMenuListeners.delete(cb); };
+}
+
+// ─── App-level keydown ───────────────────────────────────────────────────
+//
+// Apps register listeners via `onKeyDown(cb)` and receive every key
+// press (whether or not an input is focused). The Rust side still
+// routes the same event to the focused input/textarea afterwards, so
+// shortcut handlers don't have to compete for ownership — they're
+// purely additive. Typical use: cmd/ctrl chord shortcuts, escape to
+// close modals, '?' to open help.
+
+export interface CarbonKeyEvent {
+  /** Logical key name. Letters/digits arrive lowercase ("a", "1");
+   *  named keys use the W3C-ish label ("Enter", "Escape", "ArrowLeft",
+   *  "F1"…). For unknown keys the Debug-format of tao's enum is used. */
+  key: string;
+  ctrl: boolean;
+  shift: boolean;
+  alt: boolean;
+  /** Super / Command / Windows key. */
+  meta: boolean;
+}
+
+const keydownListeners = new Set<(e: CarbonKeyEvent) => void>();
+
+(globalThis as any).__cm_dispatch_keydown = (
+  key: string,
+  ctrl: boolean,
+  shift: boolean,
+  alt: boolean,
+  meta: boolean,
+) => {
+  const evt: CarbonKeyEvent = { key, ctrl, shift, alt, meta };
+  for (const cb of keydownListeners) {
+    try { cb(evt); } catch (_) {}
+  }
+};
+
+/** Register a global keydown listener. Returns an unsubscribe. */
+export function onKeyDown(cb: (e: CarbonKeyEvent) => void): () => void {
+  keydownListeners.add(cb);
+  return () => { keydownListeners.delete(cb); };
+}
+
+// ─── OS file drag-and-drop ───────────────────────────────────────────────
+//
+// The Rust runtime forwards `WindowEvent::HoveredFile` / `DroppedFile`
+// / `HoveredFileCancelled` via `__cm_dispatch_file_drag(kind, path)`.
+// We collect registered listeners and fan out, mimicking the
+// browser's `addEventListener('drop', ...)` registration model.
+//
+// `kind` is `"enter" | "leave" | "drop"`. `path` is the absolute file
+// path on enter/drop, and null on leave. Apps that want a "session
+// complete" signal can debounce inside the listener — tao fires one
+// event per file, all in the same event-loop tick.
+export interface FileDragEvent {
+  kind: "enter" | "leave" | "drop";
+  path: string | null;
+}
+
+const fileDragListeners = new Set<(e: FileDragEvent) => void>();
+
+(globalThis as any).__cm_dispatch_file_drag = (kind: string, path: string | null) => {
+  const evt: FileDragEvent = {
+    kind: kind as FileDragEvent["kind"],
+    path,
+  };
+  for (const cb of fileDragListeners) {
+    try { cb(evt); } catch (_) {}
+  }
+};
+
+/**
+ * Register a listener for OS-level file drag-and-drop events fired
+ * onto the window. Returns an unsubscribe function.
+ *
+ * ```ts
+ * import { onFileDrag } from "carbon-mini-runtime";
+ * const off = onFileDrag(e => {
+ *   if (e.kind === "drop") console.log("dropped:", e.path);
+ * });
+ * // later: off();
+ * ```
+ */
+export function onFileDrag(cb: (e: FileDragEvent) => void): () => void {
+  fileDragListeners.add(cb);
+  return () => { fileDragListeners.delete(cb); };
+}
+
+// ─── CSS transitions ─────────────────────────────────────────────────────
+//
+// When a node has a `transition` style and one of its animatable props
+// changes, we tween from the previous value to the new one over the
+// configured duration. Driven by the same rAF loop the runtime
+// already supports, so transitions cost a single frame-rate poll
+// while any are active and zero when idle.
+//
+// What's supported:
+//   - Numeric values (width, height, padding, top/left/etc., opacity,
+//     fontSize, borderRadius, letterSpacing). Bare numbers and "px"
+//     suffixes both parse.
+//   - Color values (background, color) as hex, rgb(...), rgba(...).
+//     Interpolated channel-by-channel.
+//
+// What's not (yet):
+//   - transform interpolation (rotate/scale need decomposition)
+//   - cubic-bezier(...) easing curves
+//   - per-property durations specified separately from a shorthand
+
+interface TransitionSpec {
+  /** Duration in ms. */
+  duration: number;
+  /** Easing function: maps t∈[0,1] → t'∈[0,1]. */
+  ease: (t: number) => number;
+  /** Delay before the tween starts, in ms. */
+  delay: number;
+}
+
+interface ActiveTween {
+  node: CmNode;
+  propName: string;
+  from: any;
+  to: any;
+  start: number;
+  spec: TransitionSpec;
+  /** True for color tweens — interpolates RGBA channels. */
+  isColor: boolean;
+}
+
+const transitionConfig = new Map<number, Map<string, TransitionSpec>>();
+/** Map of propName → last applied value, used as the tween's `from`
+ *  on the next set. Keyed by node id then prop name. */
+const lastAppliedValues = new Map<number, Map<string, any>>();
+const activeTweens = new Map<string, ActiveTween>();
+let tweenRafId: number | null = null;
+
+const ANIMATABLE_PROPS = new Set([
+  "width", "height", "top", "left", "right", "bottom",
+  "padding", "padding-top", "padding-right", "padding-bottom", "padding-left",
+  "margin", "margin-top", "margin-right", "margin-bottom", "margin-left",
+  "fontSize", "font-size",
+  "borderRadius", "border-radius",
+  "letterSpacing", "letter-spacing",
+  "lineHeight", "line-height",
+  "opacity",
+  "color", "background", "backgroundColor", "background-color",
+]);
+
+const COLOR_PROPS = new Set([
+  "color", "background", "backgroundColor", "background-color",
+]);
+
+function easeFromName(name: string): (t: number) => number {
+  switch (name) {
+    case "linear": return (t) => t;
+    case "ease-in": return (t) => t * t;
+    case "ease-out": return (t) => 1 - (1 - t) * (1 - t);
+    case "ease-in-out":
+      return (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
+    case "ease":
+    default:
+      // Approximate CSS `ease`: cubic-bezier(0.25, 0.1, 0.25, 1.0)
+      return (t) => 1 - Math.pow(1 - t, 3);
+  }
+}
+
+/** Parse a duration token: "200ms", "0.3s", "300". Returns ms. */
+function parseDuration(tok: string): number {
+  const t = tok.trim();
+  if (t.endsWith("ms")) return parseFloat(t.slice(0, -2)) || 0;
+  if (t.endsWith("s")) return (parseFloat(t.slice(0, -1)) || 0) * 1000;
+  return parseFloat(t) || 0;
+}
+
+/** Parse a `transition` shorthand value. Multiple transitions are
+ *  comma-separated. Each is `<prop> <duration> [<easing>] [<delay>]`,
+ *  with `all` as the wildcard prop. */
+function parseTransition(value: string): Map<string, TransitionSpec> {
+  const result = new Map<string, TransitionSpec>();
+  if (!value || typeof value !== "string") return result;
+  const parts = value.split(",").map((p) => p.trim()).filter(Boolean);
+  for (const part of parts) {
+    const toks = part.split(/\s+/);
+    if (toks.length < 2) continue;
+    const prop = toks[0];
+    const duration = parseDuration(toks[1]);
+    let easing = "ease";
+    let delay = 0;
+    for (let i = 2; i < toks.length; i++) {
+      const t = toks[i];
+      if (t.endsWith("ms") || t.endsWith("s") || /^\d/.test(t)) {
+        delay = parseDuration(t);
+      } else {
+        easing = t;
+      }
+    }
+    result.set(prop, {
+      duration,
+      ease: easeFromName(easing),
+      delay,
+    });
+  }
+  return result;
+}
+
+/** Look up the transition spec applicable to a prop on a node.
+ *  Returns null if no transition is configured or duration is 0. */
+function getTransitionFor(nodeId: number, propName: string): TransitionSpec | null {
+  const map = transitionConfig.get(nodeId);
+  if (!map) return null;
+  const exact = map.get(propName) ?? map.get("all");
+  if (!exact || exact.duration <= 0) return null;
+  return exact;
+}
+
+/** Parse a value into a number (px or unitless). Returns null if not numeric. */
+function parseNumeric(v: any): number | null {
+  if (typeof v === "number") return v;
+  if (typeof v !== "string") return null;
+  const t = v.trim();
+  if (t.endsWith("px")) {
+    const n = parseFloat(t.slice(0, -2));
+    return Number.isFinite(n) ? n : null;
+  }
+  const n = parseFloat(t);
+  return Number.isFinite(n) && /^-?\d/.test(t) ? n : null;
+}
+
+/** Parse a color string into RGBA channels (0-255 each). Returns null
+ *  if unrecognised. Supports #rgb / #rrggbb / #rrggbbaa / rgb(...) /
+ *  rgba(...) — same subset the Rust parser handles. */
+function parseColor(s: any): [number, number, number, number] | null {
+  if (typeof s !== "string") return null;
+  const t = s.trim();
+  if (t.startsWith("#")) {
+    const hex = t.slice(1);
+    const parseHex2 = (str: string) => parseInt(str, 16);
+    if (hex.length === 3) {
+      return [
+        parseHex2(hex[0] + hex[0]),
+        parseHex2(hex[1] + hex[1]),
+        parseHex2(hex[2] + hex[2]),
+        255,
+      ];
+    }
+    if (hex.length === 6) {
+      return [parseHex2(hex.slice(0, 2)), parseHex2(hex.slice(2, 4)), parseHex2(hex.slice(4, 6)), 255];
+    }
+    if (hex.length === 8) {
+      return [
+        parseHex2(hex.slice(0, 2)),
+        parseHex2(hex.slice(2, 4)),
+        parseHex2(hex.slice(4, 6)),
+        parseHex2(hex.slice(6, 8)),
+      ];
+    }
+    return null;
+  }
+  const m = t.match(/^rgba?\(\s*([^)]+)\)\s*$/i);
+  if (m) {
+    const parts = m[1].split(",").map((p) => parseFloat(p.trim()));
+    if (parts.length < 3 || parts.some((p) => !Number.isFinite(p))) return null;
+    const a = parts[3] != null ? Math.round(parts[3] * 255) : 255;
+    return [parts[0], parts[1], parts[2], a];
+  }
+  return null;
+}
+
+function formatColor(r: number, g: number, b: number, a: number): string {
+  return `rgba(${Math.round(r)},${Math.round(g)},${Math.round(b)},${(a / 255).toFixed(3)})`;
+}
+
+function tweenKey(nodeId: number, propName: string): string {
+  return `${nodeId}::${propName}`;
+}
+
+function startTween(node: CmNode, propName: string, from: any, to: any, spec: TransitionSpec) {
+  // Color or numeric? Try color first since some props can be either.
+  let isColor = false;
+  if (COLOR_PROPS.has(propName)) {
+    const c1 = parseColor(from);
+    const c2 = parseColor(to);
+    if (c1 && c2) {
+      isColor = true;
+    } else {
+      // Either side unparseable — skip the tween, set directly.
+      return false;
+    }
+  } else {
+    const n1 = parseNumeric(from);
+    const n2 = parseNumeric(to);
+    if (n1 == null || n2 == null) return false;
+  }
+  const key = tweenKey(node.id, propName);
+  // Cancel any existing tween on this prop; the new one supersedes.
+  activeTweens.delete(key);
+  activeTweens.set(key, {
+    node,
+    propName,
+    from,
+    to,
+    start: performance.now() + spec.delay,
+    spec,
+    isColor,
+  });
+  ensureTweenLoop();
+  return true;
+}
+
+function ensureTweenLoop() {
+  if (tweenRafId != null) return;
+  tweenRafId = (globalThis as any).requestAnimationFrame(tickTweens);
+}
+
+function tickTweens(now: number) {
+  tweenRafId = null;
+  if (activeTweens.size === 0) return;
+  const finished: string[] = [];
+  for (const [key, tween] of activeTweens) {
+    const elapsed = now - tween.start;
+    if (elapsed < 0) continue; // delay still active
+    const dur = tween.spec.duration;
+    const raw = dur > 0 ? Math.min(elapsed / dur, 1) : 1;
+    const t = tween.spec.ease(raw);
+    let interp: any;
+    if (tween.isColor) {
+      const c1 = parseColor(tween.from)!;
+      const c2 = parseColor(tween.to)!;
+      const r = c1[0] + (c2[0] - c1[0]) * t;
+      const g = c1[1] + (c2[1] - c1[1]) * t;
+      const b = c1[2] + (c2[2] - c1[2]) * t;
+      const a = c1[3] + (c2[3] - c1[3]) * t;
+      interp = formatColor(r, g, b, a);
+    } else {
+      const n1 = parseNumeric(tween.from)!;
+      const n2 = parseNumeric(tween.to)!;
+      interp = n1 + (n2 - n1) * t;
+    }
+    // Apply directly through the host import — bypass setProperty so
+    // we don't recurse into startTween on every frame.
+    __cm_set_prop(tween.node.id, tween.propName, JSON.stringify(interp));
+    if (raw >= 1) {
+      finished.push(key);
+    }
+  }
+  for (const key of finished) activeTweens.delete(key);
+  if (activeTweens.size > 0) {
+    ensureTweenLoop();
+  }
+  __cm_request_paint();
+}
+
+/** Hook into setProperty: if the prop is animatable AND the node has
+ *  a transition for it AND the last-applied value differs from the
+ *  new value, start a tween. Returns true when a tween was started
+ *  (caller should skip the immediate __cm_set_prop write). */
+function maybeStartTransition(node: CmNode, name: string, value: any): boolean {
+  if (!ANIMATABLE_PROPS.has(name)) return false;
+  const spec = getTransitionFor(node.id, name);
+  if (!spec) return false;
+  const lastMap = lastAppliedValues.get(node.id);
+  const from = lastMap?.get(name);
+  if (from === undefined || from === value) return false;
+  return startTween(node, name, from, value, spec);
+}
+
+function recordAppliedValue(nodeId: number, name: string, value: any) {
+  let m = lastAppliedValues.get(nodeId);
+  if (!m) { m = new Map(); lastAppliedValues.set(nodeId, m); }
+  m.set(name, value);
+}
+
+// ─── createPortal ────────────────────────────────────────────────────────
+//
+// Renders a child into a different parent in the scene graph. The
+// canonical use is overlays — modals, tooltips, dropdowns, toasts —
+// that visually escape their containing element's overflow / clip
+// box. Without portals, anything painted by a deeply-nested component
+// is bounded by its ancestors' overflow:hidden + z-index stacking,
+// which is the wrong layout for floating UI.
+//
+// Implementation: spawn a Solid sub-tree under `createRoot` rooted at
+// `target` (defaults to the scene root). Cleanup is tied to the
+// calling component's owner via `onCleanup`, so portals dispose when
+// the host component unmounts — no manual teardown required.
+//
+// Usage:
+//   <view>
+//     <button onClick={() => setOpen(true)}>Open</button>
+//     {open() && createPortal(() => (
+//       <view style={{ position: "absolute", top: "20%", left: "30%" }}>
+//         Modal content
+//       </view>
+//     ))}
+//   </view>
+export function createPortal(
+  component: () => any,
+  target?: CmNode
+): null {
+  const portalParent = target ?? getRoot();
+  let dispose: (() => void) | null = null;
+  createRoot((d) => {
+    dispose = d;
+    (insert as any)(portalParent, component);
+  });
+  onCleanup(() => {
+    if (dispose) {
+      try { dispose(); } catch (_) {}
+      dispose = null;
+    }
+  });
+  // Nothing rendered at the call site — the portal owns its own sub-tree.
+  return null;
+}
+
+// `@CarbonApp` is a custom carbon-mini directive (NOT a TypeScript
+// decorator). Both the build pipeline and the carbon-ts-plugin
+// strip the line and inject a mount call before either tool parses
+// the file — so there's nothing to expose at runtime. The user just
+// writes:
+//
+//   @CarbonApp
+//   function App() { return <view>...</view>; }
+//
+// …and it Just Works in their editor and at build time.
 
 // Polyfills (performance, setTimeout, process, crypto stub) live in
 // polyfills.ts. Apps that use NPM packages should `import

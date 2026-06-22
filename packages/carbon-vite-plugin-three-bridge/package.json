@@ -18,8 +18,5 @@
   ],
   "peerDependencies": {
     "@babel/core": "^7.20.0"
-  },
-  "devDependencies": {
-    "@babel/core": "^7.29.0"
   }
 }

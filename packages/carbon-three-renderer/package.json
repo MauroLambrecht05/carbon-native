@@ -19,7 +19,6 @@
     "three": ">=0.140.0"
   },
   "devDependencies": {
-    "three": "^0.160.0",
     "@types/three": "^0.160.0",
     "typescript": "^5.6.0"
   }

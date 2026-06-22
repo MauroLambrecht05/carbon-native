@@ -15,16 +15,12 @@
   },
   "peerDependencies": {
     "solid-js": "^1.9.0",
-    "three": "^0.143.0",
+    "three": "^0.160.0",
     "carbon-three-renderer": "*",
     "carbon-mini-runtime": "*"
   },
   "devDependencies": {
-    "solid-js": "^1.9.0",
-    "three": "^0.160.0",
     "@types/three": "^0.160.0",
-    "carbon-three-renderer": "*",
-    "carbon-mini-runtime": "*",
     "typescript": "^5.6.0"
   }
 }

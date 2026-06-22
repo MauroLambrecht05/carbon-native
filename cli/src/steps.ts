@@ -58,8 +58,16 @@ async function buildMiniBundle(
   opts: { noBabelCache?: boolean } = {},
 ): Promise<void> {
   const candidates = [
-    "src/main.tsx", "src/index.tsx", "src/counter.tsx",
-    "main.tsx", "index.tsx", "counter.tsx",
+    // .ctsx is carbon-mini's custom DSL extension — checked first so
+    // projects that use it win over a leftover .tsx with the same name.
+    "src/main.ctsx", "src/App.ctsx", "src/index.ctsx",
+    "main.ctsx", "App.ctsx", "index.ctsx",
+    // main.tsx wins over App.tsx so React projects (which split into
+    // App.tsx-component + main.tsx-entry per Vite/CRA convention) pick
+    // the entry that actually calls render(). For single-file presets
+    // (blank, native) only one of these exists, so order doesn't matter.
+    "src/main.tsx", "src/App.tsx", "src/index.tsx", "src/counter.tsx",
+    "main.tsx", "App.tsx", "index.tsx", "counter.tsx",
   ];
   const entry = candidates.find((c) => existsSync(join(projectDir, c)));
   if (!entry) {
@@ -121,8 +129,16 @@ async function buildShell(projectDir: string): Promise<void> {
  */
 async function buildBundle(projectDir: string): Promise<void> {
   const candidates = [
-    "src/main.tsx", "src/index.tsx", "src/counter.tsx",
-    "main.tsx", "index.tsx", "counter.tsx",
+    // .ctsx is carbon-mini's custom DSL extension — checked first so
+    // projects that use it win over a leftover .tsx with the same name.
+    "src/main.ctsx", "src/App.ctsx", "src/index.ctsx",
+    "main.ctsx", "App.ctsx", "index.ctsx",
+    // main.tsx wins over App.tsx so React projects (which split into
+    // App.tsx-component + main.tsx-entry per Vite/CRA convention) pick
+    // the entry that actually calls render(). For single-file presets
+    // (blank, native) only one of these exists, so order doesn't matter.
+    "src/main.tsx", "src/App.tsx", "src/index.tsx", "src/counter.tsx",
+    "main.tsx", "App.tsx", "index.tsx", "counter.tsx",
   ];
   const entry = candidates.find((c) => existsSync(join(projectDir, c)));
   if (!entry) {

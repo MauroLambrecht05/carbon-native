@@ -1,26 +1,43 @@
-// counter.tsx — your starting point. Edit and `carbon dev` will hot-reload
+// App.tsx — your starting point. Edit and `carbon dev` will hot-reload
 // while preserving Solid signal values.
+//
+// Plain TSX with an explicit mount call. Works in every editor with
+// zero setup. If you'd rather use the `@CarbonApp` directive instead,
+// scaffold with `carbon init <name> --preset native`.
 
-import { mount, createPersistentSignal } from "carbon-mini-runtime";
+import { mount } from "carbon-mini-runtime";
 
-function Counter() {
-  // createPersistentSignal: value survives `carbon dev` HMR reloads.
-  // Edit any text/styling in this file, save, and the count stays put.
-  const [count, setCount] = createPersistentSignal("counter.count", 0);
-
+function App() {
   return (
-    <view class="p-6 gap-3 flex flex-col bg-white">
-      <text class="text-2xl text-gray-900">@@DISPLAY@@</text>
-      <text class="text-lg text-gray-700">Count: {count()}</text>
-      <view
-        class="p-3 bg-blue-500 rounded-md"
-        style={{ width: 180, height: 40 }}
-        onClick={() => setCount((c) => c + 1)}
-      >
-        <text class="text-white text-base">Increment</text>
+    <view class="app">
+      <view class="hero">
+        <text class="hero-title">Native desktop apps with Solid</text>
+
+        <text class="hero-subtitle">
+          A WebView-less runtime: tiny-skia paint, Taffy flexbox,
+          fontdue glyphs, rquickjs JavaScript. One small binary.
+        </text>
+
+        <view class="hero-cta-row">
+          <view class="btn-primary" onClick={() => {}}>
+            <text class="btn-primary-text">Get started</text>
+          </view>
+          <view class="btn-ghost" onClick={() => {}}>
+            <text class="btn-ghost-text">Read the docs</text>
+          </view>
+        </view>
+
+        <view class="platform-row">
+          <text class="platform-label">AVAILABLE FOR</text>
+          <text class="platform-name">Windows</text>
+          <view class="platform-dot" />
+          <text class="platform-name">macOS</text>
+          <view class="platform-dot" />
+          <text class="platform-name">Linux</text>
+        </view>
       </view>
     </view>
   );
 }
 
-mount(() => <Counter />);
+mount(() => <App />);

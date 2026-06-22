@@ -167,6 +167,146 @@ fn rel_forward(root: &Path, abs: &Path) -> String {
     rel.to_string_lossy().replace('\\', "/")
 }
 
+/// Walk every workspace dep transitively reachable from `consumer_dir`'s
+/// `package.json`, return their tracked source files. Handles both:
+///   - `file:../path/to/pkg` — bun copies into node_modules at install time
+///   - `workspace:*` (or `^`) — bun resolves via the monorepo root's
+///                               `workspaces` patterns
+///
+/// Without this the cache hash misses workspace edits (since `walk_sources`
+/// skips `node_modules`) and serves a stale bundle. The TS impl in
+/// `cli/src/cache.ts` does the same walk; both must produce identical
+/// output for cache compatibility.
+pub fn walk_workspace_deps(consumer_dir: &Path) -> Vec<PathBuf> {
+    use serde_json::Value;
+    fn read_pj(dir: &Path) -> Option<Value> {
+        let p = dir.join("package.json");
+        let bytes = fs::read_to_string(&p).ok()?;
+        serde_json::from_str(&bytes).ok()
+    }
+    fn deps_of(pj: &Value) -> Vec<(String, String)> {
+        let mut out: Vec<(String, String)> = Vec::new();
+        for key in ["dependencies", "devDependencies", "peerDependencies"] {
+            if let Some(map) = pj.get(key).and_then(|v| v.as_object()) {
+                for (k, v) in map {
+                    if let Some(s) = v.as_str() {
+                        out.push((k.clone(), s.to_string()));
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    // Lazy build of name → dir map. Only constructed when a `workspace:` spec
+    // is seen so non-monorepo consumers pay nothing.
+    let mut name_map: Option<std::collections::HashMap<String, PathBuf>> = None;
+    let build_name_map = |consumer_dir: &Path| -> std::collections::HashMap<String, PathBuf> {
+        let mut m: std::collections::HashMap<String, PathBuf> = std::collections::HashMap::new();
+        // Find monorepo root by walking up until a package.json with a
+        // non-empty `workspaces` array is found.
+        let mut root: Option<PathBuf> = None;
+        let mut cur: PathBuf = consumer_dir.to_path_buf();
+        loop {
+            if let Some(pj) = read_pj(&cur) {
+                if let Some(arr) = pj.get("workspaces").and_then(|v| v.as_array()) {
+                    if !arr.is_empty() {
+                        root = Some(cur.clone());
+                        break;
+                    }
+                }
+            }
+            match cur.parent() {
+                Some(p) if p != cur => cur = p.to_path_buf(),
+                _ => break,
+            }
+        }
+        let root = match root {
+            Some(r) => r,
+            None => return m,
+        };
+        let root_pj = match read_pj(&root) {
+            Some(v) => v,
+            None => return m,
+        };
+        let patterns: Vec<String> = root_pj
+            .get("workspaces")
+            .and_then(|v| v.as_array())
+            .map(|arr| arr.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect())
+            .unwrap_or_default();
+        for pat in &patterns {
+            if let Some(star) = pat.find('*') {
+                let mut base = pat[..star].to_string();
+                while base.ends_with('/') || base.ends_with('\\') {
+                    base.pop();
+                }
+                let base_dir = root.join(&base);
+                if !base_dir.exists() {
+                    continue;
+                }
+                let entries = match fs::read_dir(&base_dir) {
+                    Ok(e) => e,
+                    Err(_) => continue,
+                };
+                for entry in entries.flatten() {
+                    let d = entry.path();
+                    if let Some(pj) = read_pj(&d) {
+                        if let Some(name) = pj.get("name").and_then(|v| v.as_str()) {
+                            m.insert(name.to_string(), d);
+                        }
+                    }
+                }
+            } else {
+                let d = root.join(pat);
+                if let Some(pj) = read_pj(&d) {
+                    if let Some(name) = pj.get("name").and_then(|v| v.as_str()) {
+                        m.insert(name.to_string(), d);
+                    }
+                }
+            }
+        }
+        m
+    };
+
+    let mut out: Vec<PathBuf> = Vec::new();
+    let mut visited: HashSet<PathBuf> = HashSet::new();
+
+    // Recursion via an explicit stack to keep the closure-capture story tidy.
+    let mut stack: Vec<PathBuf> = vec![consumer_dir.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let canon = fs::canonicalize(&dir).unwrap_or_else(|_| dir.clone());
+        if !visited.insert(canon.clone()) {
+            continue;
+        }
+        let pj = match read_pj(&canon) {
+            Some(v) => v,
+            None => continue,
+        };
+        for (name, spec) in deps_of(&pj) {
+            let dep_dir: Option<PathBuf> = if let Some(rest) = spec.strip_prefix("file:") {
+                Some(canon.join(rest))
+            } else if spec.starts_with("workspace:") {
+                if name_map.is_none() {
+                    name_map = Some(build_name_map(consumer_dir));
+                }
+                name_map.as_ref().and_then(|m| m.get(&name).cloned())
+            } else {
+                None
+            };
+            if let Some(d) = dep_dir {
+                if d.exists() {
+                    out.extend(walk_sources(&d));
+                    stack.push(d);
+                }
+            }
+        }
+    }
+
+    out.sort_by(|a, b| a.to_string_lossy().cmp(&b.to_string_lossy()));
+    out.dedup();
+    out
+}
+
 /// Detect whether the running binary is the Rust CLI; in that case the CLI
 /// fingerprint is single `CLI\tcompiled\t<size>\t<mtime>` line over the rust
 /// binary itself. This matches the TS IS_COMPILED branch byte-for-byte for
@@ -192,6 +332,19 @@ pub fn compute_cache_key(
     for abs in &files {
         let rel = rel_forward(project_dir, abs);
         h.update(format!("F\t{}\t", rel).as_bytes());
+        let bytes = fs::read(abs)
+            .with_context(|| format!("reading {}", abs.display()))?;
+        h.update(&bytes);
+        h.update(b"\n");
+    }
+
+    // Workspace dep contents (file:/workspace: protocols). Identified by
+    // absolute path so two consumers depending on the same workspace pkg
+    // don't collide. Must match the TS impl in cli/src/cache.ts byte-for-byte.
+    let dep_files = walk_workspace_deps(project_dir);
+    for abs in &dep_files {
+        let abs_str = abs.to_string_lossy().replace('\\', "/");
+        h.update(format!("W\t{}\t", abs_str).as_bytes());
         let bytes = fs::read(abs)
             .with_context(|| format!("reading {}", abs.display()))?;
         h.update(&bytes);

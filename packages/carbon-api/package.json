@@ -1,0 +1,25 @@
+{
+  "name": "@carbon/api",
+  "version": "0.1.0",
+  "description": "Native ports for carbon-mini apps. Subpath modules — window, store, secrets, event, app, path, opener, os, process, autostart, updater, invoke, fs, pty — each a thin TS wrapper over the engine's __cm_* host imports.",
+  "type": "module",
+  "private": true,
+  "sideEffects": false,
+  "exports": {
+    "./window": "./src/window.ts",
+    "./store": "./src/store.ts",
+    "./secrets": "./src/secrets.ts",
+    "./event": "./src/event.ts",
+    "./app": "./src/app.ts",
+    "./path": "./src/path.ts",
+    "./opener": "./src/opener.ts",
+    "./os": "./src/os.ts",
+    "./process": "./src/process.ts",
+    "./autostart": "./src/autostart.ts",
+    "./updater": "./src/updater.ts",
+    "./invoke": "./src/invoke.ts",
+    "./fs": "./src/fs.ts",
+    "./pty": "./src/pty.ts"
+  },
+  "files": ["src"]
+}

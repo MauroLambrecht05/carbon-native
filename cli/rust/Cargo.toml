@@ -19,6 +19,14 @@ walkdir = "2.5"
 anyhow = "1.0"
 owo-colors = "4.1"
 notify = { version = "6.1", default-features = false, features = ["macos_kqueue"] }
+# Interactive prompts (Select with arrow keys, Input with line editing).
+# Only used by `carbon init` — every other command path skips the
+# init module entirely so the cold-start cost stays in the init flow.
+dialoguer = { version = "0.11", default-features = false }
+# PNG decode/encode + resize + alpha-aware crop for `carbon
+# refresh-extension`. Default features off keeps the binary lean —
+# we only need the `png` codec, not jpeg/gif/webp/etc.
+image = { version = "0.24", default-features = false, features = ["png"] }
 
 [profile.release]
 opt-level = 3

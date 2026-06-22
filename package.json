@@ -6,6 +6,8 @@
   "workspaces": [
     "cli",
     "packages/*",
-    "examples/*"
+    "examples/*",
+    "!examples/terax-ai-tauri-ref",
+    "runtimes/mini/native-bindings"
   ]
 }

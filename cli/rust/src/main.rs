@@ -32,6 +32,9 @@ fn main() -> ExitCode {
         Some("init") | Some("new") => commands::init::run(&rest),
         Some("plugin") => commands::plugin::run(&rest),
         Some("create") => commands::create::run(&rest),
+        Some("refresh-extension") | Some("refresh-ext") => {
+            commands::refresh_extension::run(&rest)
+        }
         None | Some("help") | Some("--help") | Some("-h") => {
             print_help();
             Ok(0)

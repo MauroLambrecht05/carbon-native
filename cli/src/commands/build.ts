@@ -45,6 +45,18 @@ export async function buildCommand(rest: string[]): Promise<number> {
     return 0;
   } catch (e: any) {
     log.error(e.message ?? String(e));
+    // AggregateError (Bun's bundler throws this) — the actual errors
+    // are in .errors, not .stack/.cause.
+    if (Array.isArray(e?.errors)) {
+      for (const sub of e.errors) {
+        const loc = sub?.position ?? sub?.location ?? null;
+        const locStr = loc?.line ? ` (${loc.file ?? ""}:${loc.line}:${loc.column ?? 0})` : "";
+        console.error(`  · ${sub?.name ?? ""}${locStr}: ${sub?.message ?? sub}`);
+        if (sub?.stack && process.env.CARBON_DEBUG) console.error(sub.stack);
+      }
+    } else if (e?.stack) {
+      console.error(e.stack);
+    }
     return 1;
   }
 }

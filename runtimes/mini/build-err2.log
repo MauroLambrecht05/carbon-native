@@ -1,0 +1,99 @@
+   Compiling carbon-mini v0.2.0 (C:\Users\mauro\Desktop\electrobun-bench\carbon-native\runtimes\mini)
+warning: unused import: `BufRead`
+  --> src\native\process.rs:21:15
+   |
+21 | use std::io::{BufRead, BufReader, Read, Write};
+   |               ^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` on by default
+
+warning: unreachable pattern
+    --> src\main.rs:1432:13
+     |
+1137 | /             Event::WindowEvent {
+1138 | |                 event: WindowEvent::Focused(focused),
+1139 | |                 ..
+1140 | |             } => {
+     | |_____________- matches all the relevant values
+...
+1432 | /             Event::WindowEvent {
+1433 | |                 event: WindowEvent::Focused(focused),
+1434 | |                 ..
+1435 | |             } => {
+     | |_____________^ no value can reach this
+     |
+     = note: `#[warn(unreachable_patterns)]` on by default
+
+warning: function `read_window_size` is never used
+    --> src\main.rs:4283:4
+     |
+4283 | fn read_window_size(project_dir: &PathBuf) -> (f64, f64) {
+     |    ^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` on by default
+
+warning: field `id` is never read
+   --> src\scene.rs:412:9
+    |
+411 | pub struct Node {
+    |            ---- field in this struct
+412 |     pub id: u32,
+    |         ^^
+    |
+    = note: `Node` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+warning: methods `input_state_mut`, `caret_to_line_col`, and `line_col_to_caret` are never used
+   --> src\scene.rs:581:12
+    |
+470 | impl Scene {
+    | ---------- methods in this implementation
+...
+581 |     pub fn input_state_mut(&mut self, id: u32) -> &mut InputState {
+    |            ^^^^^^^^^^^^^^^
+...
+948 |     pub fn caret_to_line_col(&self, id: u32, caret: usize) -> (usize, usize) {
+    |            ^^^^^^^^^^^^^^^^^
+...
+970 |     pub fn line_col_to_caret(&self, id: u32, line_idx: usize, col_byte: usize) -> usize {
+    |            ^^^^^^^^^^^^^^^^^
+
+warning: function `props_to_style` is never used
+    --> src\scene.rs:2546:4
+     |
+2546 | fn props_to_style(props: &PaintProps, is_text: bool, te: &mut crate::text::TextEngine) -> Style {
+     |    ^^^^^^^^^^^^^^
+
+warning: methods `draw_text_wrapped`, `draw_text`, and `draw_text_styled` are never used
+   --> src\text.rs:279:12
+    |
+44  | impl TextEngine {
+    | --------------- methods in this implementation
+...
+279 |     pub fn draw_text_wrapped(
+    |            ^^^^^^^^^^^^^^^^^
+...
+387 |     pub fn draw_text(
+    |            ^^^^^^^^^
+...
+404 |     pub fn draw_text_styled(
+    |            ^^^^^^^^^^^^^^^^
+
+warning: methods `width` and `height` are never used
+    --> src\main.rs:2328:16
+     |
+2309 |     impl Canvas {
+     |     ----------- methods in this implementation
+...
+2328 |         pub fn width(&self) -> u32 { self.pixmap.width() }
+     |                ^^^^^
+2329 |         pub fn height(&self) -> u32 { self.pixmap.height() }
+     |                ^^^^^^
+
+warning: function `blit_rgba` is never used
+    --> src\main.rs:3397:8
+     |
+3397 |     fn blit_rgba(
+     |        ^^^^^^^^^
+
+warning: `carbon-mini` (bin "carbon-mini") generated 9 warnings (run `cargo fix --bin "carbon-mini"` to apply 1 suggestion)
+    Finished `release` profile [optimized] target(s) in 1m 23s

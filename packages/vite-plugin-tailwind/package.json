@@ -5,6 +5,10 @@
   "type": "module",
   "main": "./src/index.ts",
   "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./classes": "./src/classes.ts"
+  },
   "files": ["src"],
   "dependencies": {
     "@babel/parser": "^7.24.0",

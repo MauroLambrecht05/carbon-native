@@ -1,0 +1,17 @@
+{
+  "name": "carbon-dom-shim",
+  "version": "0.1.0",
+  "description": "Tier 1+2 DOM shim for carbon-mini. Provides Document, Element, Text, Event, window, etc. backed by carbon-mini's __cm_* scene-graph host imports — enough to make DOM-targeting frameworks render without bundling a full webview.",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "sideEffects": true,
+  "exports": {
+    ".": "./src/index.ts",
+    "./install": "./src/install.ts"
+  },
+  "files": ["src"],
+  "devDependencies": {
+    "typescript": "^5.6.0"
+  }
+}

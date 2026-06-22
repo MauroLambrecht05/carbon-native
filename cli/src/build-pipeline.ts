@@ -68,11 +68,34 @@ import { transformSync } from "@babel/core";
 // babel-preset-solid is a CJS module — Bun's interop gives us either the
 // function directly or wrapped in `.default` depending on entry path.
 import solidPresetMod from "babel-preset-solid";
+// @babel/preset-react: used for the React adapter path. Same CJS-interop
+// quirk as babel-preset-solid above.
+import reactPresetMod from "@babel/preset-react";
+// @babel/preset-typescript: needed alongside @babel/preset-react because
+// the React preset doesn't strip TS types (Solid preset bundles its own
+// TS handling). Skipped on the Solid path (Bun's tsx loader catches what
+// the Solid preset leaves behind).
+import tsPresetMod from "@babel/preset-typescript";
 // Direct relative imports into the workspace plugin packages. We don't go
 // through `exports` because the carbon-tailwind / carbon-transforms packages
 // keep `"main": "./src/index.ts"` (Vite-shaped) and we just want the babel
 // counterpart sitting alongside.
 import { carbonTailwindBabel } from "../../packages/vite-plugin-tailwind/src/babel.ts";
+import { setThemeTokens, getThemeTokens } from "../../packages/vite-plugin-tailwind/src/classes.ts";
+import { loadProjectThemeTokens } from "../../packages/vite-plugin-tailwind/src/theme-extractor.ts";
+// Hash the class-resolver source too so changes to classes.ts (where the
+// Tailwind subset table lives) invalidate the babel-output cache. Without
+// this, adding shadcn tokens to classes.ts wouldn't bust the per-file cache.
+import { readFileSync as _carbonReadSync } from "node:fs";
+import { fileURLToPath as _carbonFileURLToPath } from "node:url";
+const _carbonClassesPath = _carbonFileURLToPath(
+  new URL("../../packages/vite-plugin-tailwind/src/classes.ts", import.meta.url),
+);
+const CARBON_TAILWIND_CLASSES_SOURCE = (() => {
+  try { return _carbonReadSync(_carbonClassesPath, "utf8"); }
+  catch { return ""; }
+})();
+import { makeCarbonCssBabel } from "./carbon-css-babel.ts";
 import { carbonTransformsBabel } from "../../packages/vite-plugin-carbon-transforms/src/babel.ts";
 // Build-time plugins authored as Vite plugins; we re-use their resolveId/load
 // hooks against Bun.build via the small adapter below. This keeps a single
@@ -89,6 +112,7 @@ import { carbonDev } from "../../packages/carbon-vite-plugin-dev/src/index.js";
 // project actually depending on three OR carbon-fast-math (skipped
 // otherwise so unrelated apps don't pay the regex scan).
 import { carbonFastImport } from "../../packages/carbon-fast-import/src/index.js";
+import { transformCarbonAppDecorator } from "./carbon-app-decorator.ts";
 // carbonThreeBridgeBabel: Babel plugin that lifts <Canvas> subtrees so JSX
 // nested inside compiles for the three-fiber renderer rather than the
 // outer carbon-mini moduleName. Runs in phase 1, BEFORE babel-preset-solid.
@@ -96,6 +120,8 @@ import carbonThreeBridgeBabel from "../../packages/carbon-vite-plugin-three-brid
 import { log } from "./log.ts";
 
 const solidPreset: any = (solidPresetMod as any).default ?? solidPresetMod;
+const reactPreset: any = (reactPresetMod as any).default ?? reactPresetMod;
+const tsPreset: any = (tsPresetMod as any).default ?? tsPresetMod;
 
 // Resolve dependency versions ONCE at module load (cheap; lets us avoid
 // require() on every cache lookup). Falls back to "unknown" so a missing
@@ -126,14 +152,17 @@ const PHASE1_BASE_SIG = createHash("sha256")
   .update("phase1\n")
   .update(`carbonTransformsBabel:${carbonTransformsBabel.toString()}\n`)
   .update(`carbonTailwindBabel:${carbonTailwindBabel.toString()}\n`)
+  .update(`carbonTailwindClasses:${CARBON_TAILWIND_CLASSES_SOURCE}\n`)
   .update(`carbonThreeBridgeBabel:${carbonThreeBridgeBabel.toString()}\n`)
+  .update(`carbonAppDecorator:${transformCarbonAppDecorator.toString()}\n`)
   .digest("hex")
   .slice(0, 16);
 
-function phase1SignatureFor(useThreeBridge: boolean): string {
+function phase1SignatureFor(useThreeBridge: boolean, cssHash: string): string {
   return createHash("sha256")
     .update(PHASE1_BASE_SIG)
     .update(`\nthreeBridge=${useThreeBridge ? "1" : "0"}`)
+    .update(`\ncssHash=${cssHash}`)
     .digest("hex")
     .slice(0, 16);
 }
@@ -171,8 +200,12 @@ export interface BunBabelBuildOptions {
   entry: string;
   /** Output bundle path (relative to projectDir). Default: "dist/bundle.js". */
   outFile?: string;
-  /** Options forwarded to babel-preset-solid. */
+  /** Options forwarded to babel-preset-solid. Ignored when framework="react". */
   solid?: { generate?: "dom" | "ssr" | "universal"; moduleName?: string };
+  /** UI framework: which JSX preset to run, and whether to auto-inject the
+   *  DOM shim. Auto-detected from the project's package.json deps when
+   *  omitted: `react` in deps → "react"; otherwise → "solid". */
+  framework?: "solid" | "react";
   /** Verbose timings + per-file Babel call count. */
   debug?: boolean;
   /** Disable the per-file Babel cache (re-run Babel on every file). */
@@ -199,6 +232,19 @@ function phase2Signature(solidOpts: any): string {
     .update("phase2\n")
     .update(`solidPreset:${solidPreset.toString().slice(0, 4096)}\n`)
     .update(`solidOpts:${JSON.stringify(solidOpts ?? {})}\n`)
+    .digest("hex")
+    .slice(0, 16);
+}
+
+/** Phase-2 cache signature for the React path — different preset, different
+ *  options, different cache namespace so we don't poison entries when a
+ *  project switches frameworks. */
+function phase2SignatureReact(reactOpts: any): string {
+  return createHash("sha256")
+    .update("phase2-react\n")
+    .update(`reactPreset:${reactPreset.toString().slice(0, 4096)}\n`)
+    .update(`tsPreset:${tsPreset.toString().slice(0, 4096)}\n`)
+    .update(`reactOpts:${JSON.stringify(reactOpts ?? {})}\n`)
     .digest("hex")
     .slice(0, 16);
 }
@@ -484,6 +530,55 @@ export async function buildBundleWithBabel(
     throw new Error(`buildBundleWithBabel: entry not found at ${entryAbs}`);
   }
 
+  // Framework detection: explicit opts > package.json deps > "solid".
+  // The React adapter (react-mini-runtime) is selected when the project
+  // depends on `react` and not on `solid-js`. Mixed projects must pass
+  // `framework` explicitly to disambiguate.
+  const detectedFramework: "solid" | "react" = (() => {
+    if (opts.framework) return opts.framework;
+    const d = readProjectDeps(projectDir);
+    if ("react" in d && !("solid-js" in d)) return "react";
+    return "solid";
+  })();
+
+  // Theme tokens: parse the project's `globals.css` (or equivalent)
+  // and inject `:root` design tokens into the Tailwind class compiler.
+  // Without this every `bg-background` / `text-muted-foreground` / etc.
+  // resolves to the hardcoded fallback palette in `classes.ts` —
+  // which is shadcn's stock light theme, NOT the project's. terax-ai
+  // and similar apps redefine these in their own CSS; if we don't
+  // read them we render the wrong colors. Done once per build.
+  try {
+    // Theme mode: read from carbon.toml's [theme] block when present
+    // (e.g. shadcn-default apps that ship dark-first). Defaults to
+    // "light" to match the most-common landing-page case. Light-on-
+    // light apps that have :root = oklch(1 0 0) and rely on `.dark`
+    // for any colored chrome (terax, most shadcn dashboards) MUST
+    // declare [theme] mode = "dark" in carbon.toml or the engine
+    // resolves every `bg-card` / `bg-background` to white and the
+    // window renders blank.
+    let themeMode: "light" | "dark" = "light";
+    try {
+      const tomlPath = join(projectDir, "carbon.toml");
+      if (await Bun.file(tomlPath).exists()) {
+        const tomlSrc = await Bun.file(tomlPath).text();
+        const m = /\[theme\][\s\S]*?mode\s*=\s*"(light|dark)"/.exec(tomlSrc);
+        if (m) themeMode = m[1] as "light" | "dark";
+      }
+    } catch { /* fall through to default */ }
+    const projectTokens = loadProjectThemeTokens(projectDir, themeMode);
+    if (Object.keys(projectTokens).length > 0) {
+      setThemeTokens(projectTokens);
+    }
+  } catch (e: any) {
+    log.warn(`[carbon-tailwind] theme extraction failed: ${e?.message ?? e}`);
+  }
+  const reactOpts = {
+    runtime: "automatic" as const,
+    importSource: "react-mini-runtime",
+    development: false,
+  };
+
   // Per-file transform counters (printed in --debug only).
   let filesTransformed = 0;
   let babelMs = 0;
@@ -506,7 +601,14 @@ export async function buildBundleWithBabel(
     stats: { hits: 0, misses: 0, writes: 0 },
     writesSinceLastPrune: 0,
   };
-  const phase2Sig = phase2Signature(solidOpts);
+  const phase2Sig =
+    detectedFramework === "react"
+      ? phase2SignatureReact(reactOpts)
+      : phase2Signature(solidOpts);
+
+  if (opts.debug) {
+    log.step(`framework: ${detectedFramework}`);
+  }
 
   // Conditional plugins — gated on the project's package.json deps so we
   // don't pay the regex/AST cost for projects that won't benefit. Both
@@ -527,12 +629,37 @@ export async function buildBundleWithBabel(
   // carbon-tailwind/carbon-transforms aren't strictly ordering-sensitive
   // here, but we put three-bridge first to keep its lifted r3fBuild prop
   // out of the way of subsequent visitors.
+  //
+  // carbon-css runs BEFORE carbon-tailwind so user-defined `styles.css`
+  // class names resolve first; anything left over (treated as Tailwind
+  // utility classes) gets handled by the Tailwind plugin. Both plugins
+  // remove the `class` attr only when they fully resolve everything in it.
   const phase1Plugins: any[] = [];
   if (useThreeBridge) {
     phase1Plugins.push(carbonThreeBridgeBabel);
   }
+  // Hash styles.css contents (if any) to fold into the cache key —
+  // editing styles.css must invalidate the per-file babel cache.
+  let cssHash = "no-css";
+  const cssPath = join(projectDir, "styles.css");
+  try {
+    if (existsSync(cssPath)) {
+      cssHash = createHash("sha256")
+        .update(readFileSync(cssPath))
+        .digest("hex")
+        .slice(0, 16);
+    }
+  } catch {
+    /* fall through with cssHash = no-css */
+  }
+
+  const carbonCssBabel = makeCarbonCssBabel(projectDir);
+  if (carbonCssBabel) {
+    phase1Plugins.push(carbonCssBabel);
+    if (opts.debug) log.step(`carbon-css: enabled (styles.css found)`);
+  }
   phase1Plugins.push(carbonTransformsBabel, carbonTailwindBabel);
-  const phase1Sig = phase1SignatureFor(useThreeBridge);
+  const phase1Sig = phase1SignatureFor(useThreeBridge, cssHash);
 
   // Build the carbon Vite-shaped plugin chain. The order matters:
   //   1. carbonFastImport  — `import { Vector3 } from 'three'` rewrite
@@ -577,7 +704,9 @@ export async function buildBundleWithBabel(
     naming: { entry: outFileRel.replace(/^dist\//, "") },
     target: "browser",
     format: "esm",
-    minify: true,
+    // Minify by default; disable when CARBON_DEBUG_BUILD=1 so apps
+    // bringing up new ports get readable symbols in stack traces.
+    minify: !process.env.CARBON_DEBUG_BUILD,
     conditions: ["production"],
     define: {
       "process.env.NODE_ENV": JSON.stringify("production"),
@@ -590,10 +719,87 @@ export async function buildBundleWithBabel(
       // the import graph using these resolvers, so the synthetic modules
       // never reach the Babel pass.
       ...adapterPlugins,
+      // CSS imports — apps coming from a Vite/PostCSS world use
+      // `import "./styles.css"` and `import "tailwindcss"`. Bun's
+      // built-in CSS parser doesn't understand Tailwind v4's at-rules
+      // (`@utility`, `@theme`, `@tailwind`). We intercept all CSS
+      // imports and resolve them as empty modules — the actual
+      // styling pipeline runs through carbon-vite-plugin-tailwind's
+      // class-to-style transform on JSX, plus a runtime stylesheet
+      // engine that picks up `@theme` design tokens from the original
+      // CSS source separately.
+      {
+        name: "carbon-css-noop",
+        setup(b) {
+          b.onResolve({ filter: /\.css$/ }, (args) => ({
+            path: args.path,
+            namespace: "carbon-css-noop",
+          }));
+          b.onLoad({ filter: /.*/, namespace: "carbon-css-noop" }, () => ({
+            contents: "export default {};",
+            loader: "js" as const,
+          }));
+        },
+      },
+      // react-dom redirect. React apps that mount via
+      // `import ReactDOM from "react-dom/client"` need our scene-graph
+      // reconciler instead of the real react-dom (which renders to a
+      // DOM). We resolve react-dom/client and react-dom to
+      // react-mini-runtime so the entry's createRoot call lands in
+      // our exported shim. This keeps the app's main.tsx unchanged.
+      {
+        name: "carbon-react-dom-shim",
+        setup(b) {
+          b.onResolve({ filter: /^react-dom(?:\/client)?$/ }, (args) => {
+            // Re-resolve `react-mini-runtime` from the project's
+            // node_modules so bun follows the workspace symlink to
+            // packages/react-mini-runtime/src/index.ts.
+            return {
+              path: join(projectDir, "node_modules", "react-mini-runtime", "src", "index.ts"),
+            };
+          });
+          // Runtime Tailwind class resolver — direct path resolution
+          // because the app's package.json may not list
+          // carbon-vite-plugin-tailwind. The CLI already knows the
+          // workspace path (_carbonClassesPath, module-top).
+          b.onResolve({ filter: /^carbon-vite-plugin-tailwind\/classes$/ }, () => {
+            return { path: _carbonClassesPath };
+          });
+        },
+      },
+      // xterm.js shim. xterm.js paints via <canvas>, which we don't
+      // model. @carbon/xterm-shim exposes the same Terminal API on top
+      // of the scene-graph (per-cell <span> nodes) and stubs the
+      // addons (fit / search / serialize / web-links / webgl). Apps
+      // keep their `import { Terminal } from "@xterm/xterm"` unchanged.
+      {
+        name: "carbon-xterm-shim",
+        setup(b) {
+          const shimRoot = join(projectDir, "node_modules", "@carbon", "xterm-shim", "src");
+          b.onResolve({ filter: /^@xterm\/xterm$/ }, () => ({
+            path: join(shimRoot, "index.ts"),
+          }));
+          b.onResolve({ filter: /^@xterm\/addon-fit$/ }, () => ({
+            path: join(shimRoot, "addons", "fit.ts"),
+          }));
+          b.onResolve({ filter: /^@xterm\/addon-search$/ }, () => ({
+            path: join(shimRoot, "addons", "search.ts"),
+          }));
+          b.onResolve({ filter: /^@xterm\/addon-serialize$/ }, () => ({
+            path: join(shimRoot, "addons", "serialize.ts"),
+          }));
+          b.onResolve({ filter: /^@xterm\/addon-web-links$/ }, () => ({
+            path: join(shimRoot, "addons", "web-links.ts"),
+          }));
+          b.onResolve({ filter: /^@xterm\/addon-webgl$/ }, () => ({
+            path: join(shimRoot, "addons", "webgl.ts"),
+          }));
+        },
+      },
       {
         name: "carbon-babel",
         setup(b) {
-          b.onLoad({ filter: /\.(tsx|jsx|ts|js)$/ }, async (args) => {
+          b.onLoad({ filter: /\.(tsx|jsx|ts|js|ctsx)$/ }, async (args) => {
             // node_modules: pass through (no transforms — costs >100ms over
             // the solid-js + jsx-dom-expressions sub-graph if Babel touched
             // them, and they emit no JSX of their own at runtime).
@@ -601,6 +807,70 @@ export async function buildBundleWithBabel(
 
             const t1 = performance.now();
             let src = await Bun.file(args.path).text();
+
+            // PRE-PRE pass: @CarbonApp directive. Runs on `.ctsx`
+            // files (carbon's custom DSL extension) AND on the entry
+            // file regardless of extension. Strips the directive line
+            // and appends a `mount(() => <Name />)` call. After this
+            // pass the source is a normal TSX module — Bun's loader
+            // hint below maps `.ctsx` → tsx so Babel + Solid handle
+            // it exactly like a regular TSX file.
+            if (args.path === entryAbs || args.path.endsWith(".ctsx")) {
+              const r = transformCarbonAppDecorator(src);
+              if (r.entry !== null) {
+                src = r.code;
+              }
+            }
+
+            // Entry-only React preludes (build-time injection so the
+            // app's source doesn't need to import them itself):
+            //
+            //   1. `carbon-dom-shim/install` — installs document /
+            //      window / Streams / URL / TextEncoder / etc. as
+            //      globals BEFORE the bundle evaluates. React-DOM,
+            //      tailwind class wiring, AI-SDK streaming, every
+            //      modern lib expects these. Without this prepend a
+            //      React app reverts to "TransformStream is not
+            //      defined" at module-init.
+            //
+            // Skipped when the file already imports the install module
+            // (don't double-inject) and when framework != "react".
+            if (
+              args.path === entryAbs &&
+              detectedFramework === "react" &&
+              !/carbon-dom-shim\/install/.test(src)
+            ) {
+              src = `import "carbon-dom-shim/install";\n${src}`;
+            }
+
+            // Install the runtime Tailwind resolver before the React
+            // root mounts. react-mini-runtime/applyProps probes for
+            // `globalThis.__cm_resolve_class` per className token; if
+            // present each class resolves to inline styles, picking up
+            // the cva/cn-generated strings that the static babel pass
+            // can't see at build time.
+            if (
+              args.path === entryAbs &&
+              detectedFramework === "react" &&
+              !/__cm_install_class_resolver/.test(src)
+            ) {
+              // ALSO seed the runtime resolver's token table with the
+              // project's actual theme palette. Without this, the bundle's
+              // copy of classes.ts boots with shadcn's LIGHT default
+              // palette — every `bg-background` / `bg-card` looked up at
+              // runtime (via cva / cn / dynamic className concat) resolves
+              // to white, regardless of what the .dark / :root block in
+              // the project's CSS says. We serialise the build-time
+              // tokens into a setThemeTokens() call at the top of the
+              // bundle so the runtime resolver matches what the babel
+              // pass already baked into static className strings.
+              const tokens = getThemeTokens();
+              const tokensJson = JSON.stringify(tokens);
+              console.error(`[carbon-tailwind] injecting runtime tokens into entry: ${Object.keys(tokens).length} keys, bg=${tokens.background ?? "(missing)"}, card=${tokens.card ?? "(missing)"}`);
+              src = `import { resolveTailwindClass as __cm_install_class_resolver, setThemeTokens as __cm_set_theme_tokens } from "carbon-vite-plugin-tailwind/classes";\n__cm_set_theme_tokens(${tokensJson});\n(globalThis).__cm_resolve_class = __cm_install_class_resolver;\n${src}`;
+            }
+
+
 
             // PRE pass: carbon-fast-import. Runs BEFORE Babel so the
             // rewritten `import { Vector3 } from 'carbon-fast-math'` is
@@ -677,12 +947,29 @@ export async function buildBundleWithBabel(
               phase2Code = cached2;
             } else {
               try {
+                // Framework branch:
+                //   solid: babel-preset-solid in universal mode
+                //          (compiles JSX → carbon-mini-runtime calls).
+                //   react: @babel/preset-typescript + @babel/preset-react
+                //          with automatic runtime + importSource set to
+                //          react-mini-runtime/jsx-runtime. The runtime
+                //          re-exports React's own jsx/jsxs, so user code
+                //          gets standard React semantics. Our adapter
+                //          handles the host-config side via
+                //          react-reconciler.
+                const presets =
+                  detectedFramework === "react"
+                    ? [
+                        [tsPreset, { allowDeclareFields: true, onlyRemoveTypeImports: true }],
+                        [reactPreset, reactOpts],
+                      ]
+                    : [[solidPreset, solidOpts]];
                 const r = transformSync(phase1Code, {
                   filename: args.path,
                   babelrc: false,
                   configFile: false,
                   browserslistConfigFile: false,
-                  presets: [[solidPreset, solidOpts]],
+                  presets,
                   parserOpts: {
                     plugins: ["jsx", "typescript"],
                     sourceType: "module",
@@ -693,7 +980,9 @@ export async function buildBundleWithBabel(
                 if (cache.enabled) writeCacheEntry(cache, key2, phase2Code);
               } catch (e: any) {
                 const loc = e?.loc ? `:${e.loc.line}:${e.loc.column}` : "";
-                throw new Error(`Babel phase2 (solid preset) failed in ${args.path}${loc}: ${e?.message ?? e}`);
+                const presetName =
+                  detectedFramework === "react" ? "react preset" : "solid preset";
+                throw new Error(`Babel phase2 (${presetName}) failed in ${args.path}${loc}: ${e?.message ?? e}`);
               }
             }
 
@@ -713,6 +1002,7 @@ export async function buildBundleWithBabel(
             // telling Bun to use its native loader for this extension.
             const ext =
               args.path.endsWith(".tsx") ? "tsx"
+              : args.path.endsWith(".ctsx") ? "tsx"
               : args.path.endsWith(".ts") ? "ts"
               : args.path.endsWith(".jsx") ? "jsx"
               : "js";

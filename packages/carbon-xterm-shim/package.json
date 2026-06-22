@@ -1,0 +1,17 @@
+{
+  "name": "@carbon/xterm-shim",
+  "version": "0.1.0",
+  "description": "xterm.js-compatible Terminal + addons on top of the carbon-mini scene graph. Apps import `@xterm/xterm` (etc.) — the carbon CLI's bundler aliases those paths to subpaths of this package. The implementation paints cells as scene-graph text/span nodes, not <canvas>, so it works in the no-webview runtime.",
+  "type": "module",
+  "private": true,
+  "sideEffects": false,
+  "exports": {
+    "./xterm": "./src/index.ts",
+    "./addon-fit": "./src/addons/fit.ts",
+    "./addon-search": "./src/addons/search.ts",
+    "./addon-serialize": "./src/addons/serialize.ts",
+    "./addon-web-links": "./src/addons/web-links.ts",
+    "./addon-webgl": "./src/addons/webgl.ts"
+  },
+  "files": ["src"]
+}

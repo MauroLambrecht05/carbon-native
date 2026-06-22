@@ -18,8 +18,8 @@
 // On miss: rebuild, then write the cache file.
 
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, statSync, writeFileSync, readdirSync } from "node:fs";
-import { join, relative, dirname } from "node:path";
+import { existsSync, readFileSync, statSync, writeFileSync, readdirSync, realpathSync } from "node:fs";
+import { join, relative, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runtimeBinaryPath, type BackendName } from "./paths.ts";
 
@@ -60,6 +60,112 @@ interface CacheEntry {
   artifacts: string[];
   /** ISO timestamp for human inspection. */
   builtAt: string;
+}
+
+/**
+ * Walk every workspace dep transitively reachable from `consumerDir`'s
+ * `package.json`, return their tracked source files. Handles both:
+ *   - `file:../path/to/pkg`   — bun copies into node_modules at install time
+ *   - `workspace:*` (or `^`)  — bun resolves via the monorepo root's
+ *                                `workspaces` patterns
+ *
+ * Without this walker the cache hash misses workspace edits and serves a
+ * stale bundle (e.g. the "state lost on theme toggle" trap after editing
+ * `packages/react-mini-runtime` while the consumer's own files were
+ * unchanged). Cycles broken by canonicalizing each dep dir before recording.
+ * We never descend into a dep's own `node_modules` — `walkSources` already
+ * skips that.
+ */
+function walkWorkspaceDeps(consumerDir: string): string[] {
+  type Pj = {
+    name?: string;
+    dependencies?: Record<string, string>;
+    devDependencies?: Record<string, string>;
+    peerDependencies?: Record<string, string>;
+    workspaces?: string[];
+  };
+
+  function readPj(dir: string): Pj | null {
+    const p = join(dir, "package.json");
+    if (!existsSync(p)) return null;
+    try { return JSON.parse(readFileSync(p, "utf8")) as Pj; } catch { return null; }
+  }
+
+  // Lazily build name → dir map by walking up to the monorepo root and
+  // expanding its `workspaces` patterns. Only built when a `workspace:` spec
+  // is encountered, so non-monorepo consumers pay nothing.
+  let nameMap: Map<string, string> | null = null;
+  function workspaceMap(): Map<string, string> {
+    if (nameMap) return nameMap;
+    nameMap = new Map();
+    let root: string | null = null;
+    let dir = consumerDir;
+    while (true) {
+      const pj = readPj(dir);
+      if (pj && Array.isArray(pj.workspaces) && pj.workspaces.length > 0) {
+        root = dir;
+        break;
+      }
+      const parent = dirname(dir);
+      if (parent === dir) break;
+      dir = parent;
+    }
+    if (!root) return nameMap;
+    const rootPj = readPj(root);
+    const patterns = rootPj?.workspaces ?? [];
+    for (const pat of patterns) {
+      const star = pat.indexOf("*");
+      if (star < 0) {
+        const d = resolve(root, pat);
+        const pj = readPj(d);
+        if (pj?.name) nameMap.set(pj.name, d);
+      } else {
+        const base = pat.slice(0, star).replace(/[\\/]$/, "");
+        const baseDir = resolve(root, base);
+        if (!existsSync(baseDir)) continue;
+        let entries: string[];
+        try { entries = readdirSync(baseDir); } catch { continue; }
+        for (const e of entries) {
+          const d = join(baseDir, e);
+          const pj = readPj(d);
+          if (pj?.name) nameMap.set(pj.name, d);
+        }
+      }
+    }
+    return nameMap;
+  }
+
+  const out: string[] = [];
+  const visited = new Set<string>();
+  function rec(dir: string) {
+    let canon: string;
+    try { canon = realpathSync(dir); } catch { canon = resolve(dir); }
+    if (visited.has(canon)) return;
+    visited.add(canon);
+    const pj = readPj(canon);
+    if (!pj) return;
+    const all: Record<string, string> = {
+      ...(pj.dependencies ?? {}),
+      ...(pj.devDependencies ?? {}),
+      ...(pj.peerDependencies ?? {}),
+    };
+    for (const [name, spec] of Object.entries(all)) {
+      if (typeof spec !== "string") continue;
+      let depDir: string | null = null;
+      if (spec.startsWith("file:")) {
+        depDir = resolve(canon, spec.slice(5));
+      } else if (spec.startsWith("workspace:")) {
+        depDir = workspaceMap().get(name) ?? null;
+      } else {
+        continue; // npm-registry deps don't change between cache checks
+      }
+      if (!depDir || !existsSync(depDir)) continue;
+      out.push(...walkSources(depDir));
+      rec(depDir);
+    }
+  }
+  rec(consumerDir);
+  return Array.from(new Set(out)).sort();
 }
 
 /** Walk the project dir, return absolute paths of all tracked files. */
@@ -110,6 +216,18 @@ export function computeCacheKey(
   for (const abs of files) {
     const rel = relative(projectDir, abs).replace(/\\/g, "/");
     h.update(`F\t${rel}\t`);
+    h.update(readFileSync(abs));
+    h.update("\n");
+  }
+
+  // Workspace `file:` / `workspace:` dep contents — see `walkWorkspaceDeps`
+  // for why these can't be derived from the consumer's tree alone. Hashed
+  // separately (W tag) and identified by their absolute path so two
+  // consumers depending on the same workspace pkg don't collide on partial-
+  // rel-path entries.
+  const depFiles = walkWorkspaceDeps(projectDir);
+  for (const abs of depFiles) {
+    h.update(`W\t${abs.replace(/\\/g, "/")}\t`);
     h.update(readFileSync(abs));
     h.update("\n");
   }

@@ -1,0 +1,42 @@
+// App.ctsx — your starting point. Edit and `carbon dev` will hot-reload.
+//
+// `.ctsx` is carbon-mini's own file extension. `@CarbonApp` is a custom
+// directive — not a TypeScript decorator. The build pipeline strips
+// the line and injects a mount call. The carbon-ctsx-vscode extension
+// gives the file syntax highlighting; because the file is `.ctsx` (not
+// `.tsx`), the TypeScript compiler never parses it, so the directive
+// causes zero editor errors.
+
+@CarbonApp
+function App() {
+  return (
+    <view class="app">
+      <view class="hero">
+        <text class="hero-title">Native desktop apps with Solid</text>
+
+        <text class="hero-subtitle">
+          A WebView-less runtime: tiny-skia paint, Taffy flexbox,
+          fontdue glyphs, rquickjs JavaScript. One small binary.
+        </text>
+
+        <view class="hero-cta-row">
+          <view class="btn-primary" onClick={() => {}}>
+            <text class="btn-primary-text">Get started</text>
+          </view>
+          <view class="btn-ghost" onClick={() => {}}>
+            <text class="btn-ghost-text">Read the docs</text>
+          </view>
+        </view>
+
+        <view class="platform-row">
+          <text class="platform-label">AVAILABLE FOR</text>
+          <text class="platform-name">Windows</text>
+          <view class="platform-dot" />
+          <text class="platform-name">macOS</text>
+          <view class="platform-dot" />
+          <text class="platform-name">Linux</text>
+        </view>
+      </view>
+    </view>
+  );
+}

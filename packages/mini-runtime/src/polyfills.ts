@@ -49,6 +49,42 @@ if (typeof (globalThis as any).queueMicrotask === "undefined") {
   };
 }
 
+// requestAnimationFrame / cancelAnimationFrame — wired to the runtime's
+// paint cycle. main.rs's RedrawRequested handler calls
+// `globalThis.__cm_drain_raf(timestamp)` at the top of each frame and
+// reads `globalThis.__cm_raf_queue.size` afterward to decide whether to
+// schedule the next paint (so a self-arming rAF loop keeps running
+// without any extra wiring on the JS side).
+//
+// Drain semantics: snapshot the queue, clear it, then fire each
+// callback. Callbacks that re-arm via rAF land in the now-empty queue,
+// and the post-paint size check picks them up as "more frames pending".
+if (typeof (globalThis as any).requestAnimationFrame === "undefined") {
+  const queue = new Map<number, (t: number) => void>();
+  (globalThis as any).__cm_raf_queue = queue;
+  let nextId = 1;
+
+  (globalThis as any).requestAnimationFrame = (cb: (t: number) => void): number => {
+    const id = nextId++;
+    queue.set(id, cb);
+    __cm_request_paint();
+    return id;
+  };
+  (globalThis as any).cancelAnimationFrame = (id: number) => {
+    queue.delete(id);
+  };
+  (globalThis as any).__cm_drain_raf = (timestamp: number) => {
+    if (queue.size === 0) return;
+    // Snapshot + clear before firing so re-arming callbacks queue into
+    // the next frame, not this one.
+    const pending = Array.from(queue.entries());
+    queue.clear();
+    for (const [, cb] of pending) {
+      try { cb(timestamp); } catch (_) { /* swallow per spec */ }
+    }
+  };
+}
+
 // setTimeout / clearTimeout / setInterval / clearInterval — driven by the
 // host-provided requestAnimationFrame queue. Resolution ≈ frame interval
 // (~16ms) but plenty for the deferred-work patterns NPM packages use.

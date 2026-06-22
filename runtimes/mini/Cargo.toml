@@ -11,9 +11,21 @@ path = "src/main.rs"
 
 [dependencies]
 tao = { version = "0.30", default-features = false, features = ["rwh_06"] }
-tiny-skia = { version = "0.11", default-features = false, features = ["std", "simd"] }
+tiny-skia = { version = "0.11", default-features = false, features = ["std", "simd", "png-format"] }
+# resvg — SVG rasterizer. Built by the tiny-skia author so it paints
+# directly into tiny_skia::Pixmap with no extra copy. Used by the
+# `<img src="data:image/svg+xml,...">` path (and any other SVG source the
+# img element receives — file, http URL, etc.). Without this every inline
+# SVG data URL from npm icon packs (@iconify-json/*, lucide-static, …)
+# renders blank.
+# Disabling defaults strips text-shaping (we don't render SVG <text>),
+# raster-images-inside-SVG (no PNG-in-SVG), and the system-font-DB —
+# leaving the bare path/shape/gradient/clip painter the file-icon use
+# case actually needs. ~250 KB after LTO.
+resvg = { version = "0.45", default-features = false }
+usvg = { version = "0.45", default-features = false }
 fontdue = { version = "0.9", default-features = false, features = ["std"] }
-taffy = { version = "0.7", default-features = false, features = ["std", "flexbox", "taffy_tree"] }
+taffy = { version = "0.7", default-features = false, features = ["std", "flexbox", "grid", "taffy_tree"] }
 softbuffer = { version = "0.4", default-features = false }
 rquickjs = { version = "0.9", default-features = false, features = ["loader", "classes", "macro"] }
 # Phase 3 — Rust-native three.js math classes (Vector3, Matrix4, Quaternion,
@@ -40,6 +52,64 @@ carbon-audio = { path = "../../packages/carbon-audio", optional = true }
 # is ~50 KB after lto=fat.
 carbon-core = { path = "../core" }
 libloading = "0.8"
+# arboard — system clipboard. Pulls in win32 clipboard APIs (or
+# X11/Wayland equivalents on Linux, NSPasteboard on macOS). After LTO
+# this lands at ~50 KB on Windows. Used by the text input primitive
+# for Ctrl+C / Ctrl+V / Ctrl+X.
+arboard = { version = "3", default-features = false }
+
+# ─── Native OS integration crates ───────────────────────────────────────
+# These power the host imports exposed to JS via `carbon-native` (see
+# `runtimes/mini/src/native/`). All are pure Rust, small (~50-150 KB each
+# after LTO), and use OS APIs directly — no portable wrappers.
+
+# rfd — Rust File Dialog. On Windows uses native Win32 IFileDialog;
+# on macOS uses NSOpenPanel/NSSavePanel; on Linux uses GTK or xdg-portal.
+rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "tokio"] }
+# keyring — wraps Win32 Credential Manager / macOS Keychain Services /
+# Linux Secret Service. Used by apps to store API keys, tokens, etc.
+keyring = { version = "3", default-features = false, features = ["windows-native", "apple-native", "linux-native"] }
+# notify-rust — system notifications. Windows: toast via WinRT. macOS:
+# NSUserNotification. Linux: org.freedesktop.Notifications D-Bus.
+notify-rust = { version = "4", default-features = false }
+# auto-launch — registry/launch-agent/autostart wiring across platforms.
+auto-launch = { version = "0.5", default-features = false }
+# opener — "open this URL/file in the default app." Wraps `start` /
+# `xdg-open` / `open`. ~5 KB.
+opener = { version = "0.7", default-features = false }
+# dirs — standard XDG / Win32 / macOS app-data / cache / config dirs.
+# Used for window-state persistence path resolution.
+dirs = "5"
+
+# ─── Networking (fetch + WebSocket) ─────────────────────────────────────
+# reqwest is the de-facto Rust HTTP client. rustls-tls keeps us off OpenSSL
+# (saves the openssl-sys build mess on Windows). `stream` enables async
+# response body streaming for SSE / AI streaming use cases. `json` pulls
+# in serde-json passthrough. `gzip` + `brotli` are commonly expected by
+# servers (without them, accept-encoding gets stripped and the response
+# is always plain — usually fine, but unexpected by some APIs).
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream", "json", "gzip", "brotli", "http2"] }
+# tokio drives reqwest. Multi-thread runtime so HTTP doesn't fight the
+# main thread for the JS context; 2 worker threads is plenty for a UI
+# app — most apps have a few in-flight requests at a time, not thousands.
+tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "macros", "sync", "time"] }
+# WebSocket client — pure-Rust, runs on the same tokio runtime.
+tokio-tungstenite = { version = "0.24", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
+# futures utilities (StreamExt for reading the response body chunks,
+# SinkExt for writing WebSocket frames). The `futures` umbrella is
+# overkill; `futures-util` is the minimal slice.
+futures-util = { version = "0.3", default-features = false }
+# byte buffer types reqwest streams hand back to us.
+bytes = "1"
+# base64 — used to ferry binary fetch / WebSocket payloads through the
+# JS string boundary losslessly. Tiny (~30 KB).
+base64 = "0.22"
+# portable-pty — cross-platform PTY backend used by terminal apps. Wraps
+# Unix openpty / Windows ConPTY behind a unified interface. ~200 KB
+# after LTO. Needed to host terminal emulators (xterm.js equivalent),
+# AI coding agents that spawn shells, etc.
+portable-pty = "0.8"
+
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = { version = "0.8", default-features = false, features = ["parse"] }
